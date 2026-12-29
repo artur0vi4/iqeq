@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="IQ &amp; EQ">
+  <defs>
+    <clipPath id="inner">
+      <circle cx="128" cy="128" r="112" />
+    </clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="124" fill="#F6E9D7" />
+  <g clip-path="url(#inner)">
+    <rect x="0" y="0" width="123.5" height="256" fill="#FF7A1A" />
+    <rect x="132.5" y="0" width="123.5" height="256" fill="#FF2E8A" />
+  </g>
+  <circle cx="128" cy="128" r="35" fill="#F6E9D7" />
+  <text x="66" y="143" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="40" fill="#7C1238">IQ</text>
+  <text x="190" y="143" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="40" fill="#7C1238">EQ</text>
+  <text x="128" y="141" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="36" fill="#7C1238">&amp;</text>
+</svg>

@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: iqeq
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: BOT_WEBHOOK
+        value: "true"
+      - key: NOTIFY_MATCHES
+        value: "true"
+      - key: LOG_LEVEL
+        value: "INFO"
