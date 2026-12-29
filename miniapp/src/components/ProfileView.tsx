@@ -34,7 +34,7 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
               {profile.age ? `, ${profile.age}` : ""}
             </div>
             <div className="person-meta">
-              {profile.city && <span>📍 {profile.city}</span>}
+              {profile.city && <span>{profile.city}</span>}
               {profile.username && <span>@{profile.username}</span>}
             </div>
           </div>
@@ -91,14 +91,14 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
         onUpdated={onProfileChange}
       />
 
-      <div className="card share-card">
-        <div className="privacy-note-title">💛 IQEQ — бесплатный проект</div>
+      <div className="share-card">
+        <div className="note-title">Проект полностью бесплатный</div>
         <p className="hint">
           Без подписок и платежей. Расскажи о приложении друзьям и подругам — так нас станет
           больше, а лента интереснее.
         </p>
         <a className="btn btn-primary btn-small" href={shareUrl()} target="_blank" rel="noreferrer">
-          💛 Поделиться с друзьями
+          Поделиться с друзьями
         </a>
       </div>
 
@@ -110,7 +110,7 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
           IQ и EQ
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => setAboutOpen(true)}>
-          ℹ️ Что такое IQEQ
+          Что такое IQEQ
         </button>
         <FeedbackButton />
       </div>
@@ -142,6 +142,7 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
         Точный адрес не хранится и никому не показывается. Видно только примерное расстояние,
         округлённое до километров, и только людям из твоей ленты и мэтчей.
       </p>
+      <p className="fineprint">IQEQ · знакомства по уму и эмпатии</p>
     </div>
   );
 }

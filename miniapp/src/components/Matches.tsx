@@ -38,8 +38,8 @@ export function Matches({ meta }: { meta: Meta }) {
 
       {items !== null && items.length === 0 && !error && (
         <div className="card empty-state">
-          <div className="empty-emoji">💌</div>
-          <h2 className="display">Пока пусто</h2>
+          <div className="eyebrow">Пока пусто</div>
+          <h2 className="display">Здесь появятся взаимные симпатии</h2>
           <p className="hint">
             Когда кто-то ответит взаимностью, мэтч появится здесь — и бот пришлёт уведомление
             с контактом и ледоколом.
@@ -60,7 +60,7 @@ export function Matches({ meta }: { meta: Meta }) {
                       {match.display_name}, {match.age}
                     </div>
                     <div className="person-meta">
-                      <span>📍 {match.city}</span>
+                      <span>{match.city}</span>
                       {distance && <span className="distance-chip">{distance}</span>}
                     </div>
                   </div>

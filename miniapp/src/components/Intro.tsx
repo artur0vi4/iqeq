@@ -3,7 +3,8 @@ import { shareUrl } from "../share";
 export function AboutContent() {
   return (
     <div className="about-content">
-      <section className="card intro-card">
+      <section className="intro-card">
+        <div className="intro-num">01</div>
         <div className="eyebrow">В чём смысл</div>
         <h2 className="display intro-card-title">Понимать с полуслова</h2>
         <p>
@@ -12,7 +13,8 @@ export function AboutContent() {
         </p>
       </section>
 
-      <section className="card intro-card">
+      <section className="intro-card">
+        <div className="intro-num">02</div>
         <div className="eyebrow">Как это работает</div>
         <ol className="intro-steps">
           <li>
@@ -20,19 +22,21 @@ export function AboutContent() {
           </li>
           <li>
             <b>IQ и EQ.</b> Короткий игровой тест или самооценка — уровень из теста получает бейдж
-            «✓ проверено».
+            «проверено».
           </li>
           <li>
             <b>Лента.</b> Люди из твоей категории IQ × EQ с общими целями; сортировка по общим
             интересам и близости.
           </li>
           <li>
-            <b>Симпатия.</b> Жмёшь «❤️» — при взаимности открываются контакт и вопрос-ледокол.
+            <b>Симпатия.</b> Отмечаешь тех, кто нравится, — при взаимности открываются контакт и
+            вопрос для старта.
           </li>
         </ol>
       </section>
 
-      <section className="card intro-card">
+      <section className="intro-card">
+        <div className="intro-num">03</div>
         <div className="eyebrow">Кому подходит</div>
         <h2 className="display intro-card-title">Тем, кто ищет своих</h2>
         <p>
@@ -46,8 +50,8 @@ export function AboutContent() {
         </div>
       </section>
 
-      <div className="privacy-note">
-        <div className="privacy-note-title">🔒 Приватность</div>
+      <div className="note-block note-privacy">
+        <div className="note-title">Приватность</div>
         <ul>
           <li>Точный адрес не хранится — только округлённые координаты (~1 км) и примерное расстояние.</li>
           <li>Расстояние можно полностью скрыть одной галочкой.</li>
@@ -55,12 +59,12 @@ export function AboutContent() {
         </ul>
       </div>
 
-      <div className="free-note">
-        <div className="privacy-note-title">💛 Проект полностью бесплатный</div>
+      <div className="note-block note-free">
+        <div className="note-title">Проект полностью бесплатный</div>
         <p>
           Никаких подписок, платных функций и скрытых платежей. Единственная просьба — расскажи об
           IQEQ друзьям и подругам: чем нас больше, тем интереснее лента и выше шанс встретить
-          «своего» человека.
+          своего человека.
         </p>
         <a
           className="btn btn-secondary btn-small"
@@ -68,7 +72,7 @@ export function AboutContent() {
           target="_blank"
           rel="noreferrer"
         >
-          💛 Поделиться IQEQ с друзьями
+          Поделиться IQEQ
         </a>
       </div>
     </div>
@@ -83,7 +87,7 @@ export function IntroScreen({ onStart }: { onStart: () => void }) {
         <div className="eyebrow">Telegram Mini App</div>
         <h1 className="display intro-title">Знакомства по уму и эмпатии</h1>
         <p className="subtitle">
-          Здесь находят «своих»: людей, с которыми совпадает не только город, но и способ думать и
+          Здесь находят своих: людей, с которыми совпадает не только город, но и способ думать и
           чувствовать.
         </p>
       </div>
@@ -91,9 +95,9 @@ export function IntroScreen({ onStart }: { onStart: () => void }) {
       <AboutContent />
 
       <button type="button" className="btn btn-primary" onClick={onStart}>
-        Начать — займёт 2 минуты
+        Начать
       </button>
-      <p className="fineprint">Анкета, тест IQ и EQ и первые анкеты в ленте.</p>
+      <p className="fineprint">Анкета, тест IQ и EQ и первые анкеты в ленте — около двух минут.</p>
     </div>
   );
 }

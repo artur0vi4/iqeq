@@ -43,7 +43,7 @@ function telegramLocation(): Promise<Coords> {
 function browserLocation(): Promise<Coords> {
   if (!navigator.geolocation) {
     return Promise.reject(
-      new Error("На этом устройстве геолокация недоступна — нажми «🏙 Выбрать город»."),
+      new Error("На этом устройстве геолокация недоступна — нажми «Выбрать город»."),
     );
   }
   return new Promise<Coords>((resolve, reject) => {
@@ -52,7 +52,7 @@ function browserLocation(): Promise<Coords> {
       () =>
         reject(
           new Error(
-            "Доступ к геолокации не дан. Разреши его в настройках или нажми «🏙 Выбрать город».",
+            "Доступ к геолокации не дан. Разреши его в настройках или нажми «Выбрать город».",
           ),
         ),
       { timeout: 15000, maximumAge: 60000 },

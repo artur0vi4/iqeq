@@ -29,12 +29,23 @@ export default function App() {
         if (cancelled) return;
         setMeta(metaRes);
         setQuiz(quizRes);
-        setProfile(meRes.profile);
-        if (meRes.profile && meRes.profile.profile_complete) {
+        const loaded = meRes.profile;
+        setProfile(loaded);
+        if (loaded && loaded.profile_complete) {
           setMode({ kind: "app" });
         } else {
-          // Первый вход — сначала рассказываем, что это за приложение; если анкета уже начата — продолжаем.
-          setShowIntro(meRes.profile === null);
+          // Первый вход (анкета пустая) — сначала рассказываем, что это за приложение;
+          // если анкета уже начата — сразу продолжаем заполнение.
+          const isFresh =
+            !loaded ||
+            (loaded.age === null &&
+              !loaded.city &&
+              loaded.gender === null &&
+              loaded.goals.length === 0 &&
+              loaded.interests.length === 0 &&
+              loaded.iq_level === null &&
+              loaded.eq_level === null);
+          setShowIntro(isFresh);
           setMode({ kind: "onboarding", step: "about" });
         }
       } catch (e) {
@@ -126,30 +137,21 @@ export default function App() {
           className={`tab ${tab === "feed" ? "active" : ""}`}
           onClick={() => setTab("feed")}
         >
-          <span className="tab-icon" aria-hidden="true">
-            🔥
-          </span>
-          <span>Лента</span>
+          Лента
         </button>
         <button
           type="button"
           className={`tab ${tab === "matches" ? "active" : ""}`}
           onClick={() => setTab("matches")}
         >
-          <span className="tab-icon" aria-hidden="true">
-            💘
-          </span>
-          <span>Мэтчи</span>
+          Мэтчи
         </button>
         <button
           type="button"
           className={`tab ${tab === "profile" ? "active" : ""}`}
           onClick={() => setTab("profile")}
         >
-          <span className="tab-icon" aria-hidden="true">
-            👤
-          </span>
-          <span>Профиль</span>
+          Профиль
         </button>
       </nav>
     </div>

@@ -48,7 +48,7 @@ function LevelBlock({
   return (
     <div className="card level-block">
       <div className="level-head">
-        <span className="level-icon" aria-hidden="true">
+        <span className="level-icon display" aria-hidden="true">
           {icon}
         </span>
         <div className="level-head-text">
@@ -243,9 +243,9 @@ export function Onboarding({
         <div className="progress">
           <div className="progress-fill" style={{ width: "33%" }} />
         </div>
-        <h1 className="display screen-title">Давай познакомимся</h1>
+        <h1 className="display screen-title">Расскажи о себе</h1>
         <p className="subtitle">
-          Коротко о себе — это увидят люди в твоей ленте. Чем честнее, тем точнее подбор.
+          Это увидят люди в твоей ленте. Чем честнее анкета, тем точнее подбор.
         </p>
         <div className="card form-card">
           <label className="field">
@@ -426,8 +426,8 @@ export function Onboarding({
       <div className="level-list">
         <LevelBlock
           kind="iq"
-          title="IQ"
-          icon="🧠"
+          title="Уровень IQ"
+          icon="IQ"
           subtitle="логика и закономерности"
           questionCount={quiz.iq.length}
           level={currentProfile?.iq_level ?? null}
@@ -439,8 +439,8 @@ export function Onboarding({
         />
         <LevelBlock
           kind="eq"
-          title="EQ"
-          icon="❤️"
+          title="Уровень EQ"
+          icon="EQ"
           subtitle="эмпатия и эмоции"
           questionCount={quiz.eq.length}
           level={currentProfile?.eq_level ?? null}

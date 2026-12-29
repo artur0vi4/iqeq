@@ -85,7 +85,7 @@ export function Feed({ meta, onGoMatches }: Props) {
         />
       ) : (
         <div className="card empty-state">
-          <div className="empty-emoji">🌙</div>
+          <div className="eyebrow">Пока пусто</div>
           <h2 className="display">В твоей категории пока никого нового</h2>
           <p className="hint">
             Загляни позже — анкеты появляются по мере того, как люди заполняют профиль. Ленту
@@ -132,7 +132,7 @@ function PersonCardView({
             {card.display_name}, {card.age}
           </div>
           <div className="person-meta">
-            <span>📍 {card.city}</span>
+            <span>{card.city}</span>
             {distance && <span className="distance-chip">{distance}</span>}
           </div>
         </div>
@@ -191,7 +191,7 @@ function PersonCardView({
           onClick={onLike}
           aria-label="Нравится"
         >
-          ❤️
+          ♥
         </button>
       </div>
     </article>
@@ -213,7 +213,7 @@ function MatchModal({
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Взаимная симпатия">
       <div className="modal card">
         <div className="match-heart" aria-hidden="true">
-          💘
+          ♥
         </div>
         <div className="eyebrow">Взаимная симпатия</div>
         <h2 className="display modal-title">

@@ -127,7 +127,9 @@ export function LocationControl({
   return (
     <div className={compact ? "location-inline" : "card location-card"}>
       <div className="location-status">
-        <span className="location-dot">{hasLocation ? "📍" : "🧭"}</span>
+        <span className="location-dot" aria-hidden="true">
+          {hasLocation ? "●" : "○"}
+        </span>
         <div>
           <div className="location-title">
             {hideDistance
@@ -141,7 +143,7 @@ export function LocationControl({
               ? "Режим анонимности: другие не увидят расстояние до тебя, а ты не увидишь расстояние до них. Точный адрес не хранится."
               : hasLocation
                 ? "Расстояние показываем примерное (округлённо до км). Точный адрес не хранится и никому не виден."
-                : "Три способа на выбор: 📍 поделись геолокацией (иногда ошибается), 🏙 выбери город из списка или ✏️ впиши настоящий адрес вручную — например, «Москва, Тверская улица 1». Расстояние посчитаем примерное, точный адрес нигде не сохраняется."}
+                : "Три способа на выбор: поделись геолокацией (иногда ошибается), выбери город из списка или впиши настоящий адрес вручную — например, «Москва, Тверская улица 1». Расстояние посчитаем примерное, точный адрес нигде не сохраняется."}
           </div>
         </div>
       </div>
@@ -152,7 +154,7 @@ export function LocationControl({
           onClick={() => void share()}
           disabled={busy}
         >
-          {busy ? "…" : hasLocation ? "📍 Обновить геолокацию" : "📍 Поделиться геолокацией"}
+          {busy ? "…" : hasLocation ? "Обновить геолокацию" : "Поделиться геолокацией"}
         </button>
         <button
           type="button"
@@ -160,7 +162,7 @@ export function LocationControl({
           onClick={() => setPickerOpen(true)}
           disabled={busy}
         >
-          🏙 Выбрать город
+          Выбрать город
         </button>
         <button
           type="button"
@@ -168,7 +170,7 @@ export function LocationControl({
           onClick={() => setAddressOpen(true)}
           disabled={busy}
         >
-          ✏️ Указать адрес
+          Указать адрес
         </button>
         {hasLocation && (
           <button

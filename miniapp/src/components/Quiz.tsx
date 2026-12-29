@@ -44,7 +44,6 @@ export function QuizRunner({ kind, quiz, onDone, onCancel }: Props) {
     return (
       <div className="screen">
         <div className="card quiz-result">
-          <div className="result-emoji">{kind === "iq" ? "🧠" : "❤️"}</div>
           <div className="eyebrow">{kind === "iq" ? "Твой IQ" : "Твой EQ"}</div>
           <h1 className="display result-value">{result.label}</h1>
           <p className="hint">
@@ -52,7 +51,7 @@ export function QuizRunner({ kind, quiz, onDone, onCancel }: Props) {
               ? `Правильных ответов: ${result.score} из ${result.max_score}`
               : `Баллов: ${result.score} из ${result.max_score}`}
           </p>
-          <span className="badge badge-verified">✓ Подтверждено тестом</span>
+          <span className="badge badge-verified">Подтверждено тестом</span>
           <button type="button" className="btn btn-primary" onClick={onDone}>
             Продолжить
           </button>

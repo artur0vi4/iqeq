@@ -37,7 +37,7 @@ export function FeedbackButton() {
   return (
     <>
       <button type="button" className="btn btn-secondary" onClick={() => setOpen(true)}>
-        💡 Предложить идею
+        Предложить идею
       </button>
 
       {open && (
