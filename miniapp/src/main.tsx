@@ -12,8 +12,12 @@ import "./styles.css";
 
 const TELEGRAM_SDK_URL = "https://telegram.org/js/telegram-web-app.js";
 
+let reportsSent = 0;
+const REPORT_LIMIT = 6;
+
 function report(event: string, extra: Record<string, unknown> = {}): void {
   try {
+    if (event !== "boot" && reportsSent >= REPORT_LIMIT) return;
     const body = JSON.stringify({
       event,
       ua: navigator.userAgent,
@@ -22,6 +26,7 @@ function report(event: string, extra: Record<string, unknown> = {}): void {
       initDataLength: getInitData().length,
       ...extra,
     });
+    if (event !== "boot") reportsSent += 1;
     void fetch("/api/client-log", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -84,9 +89,13 @@ async function enhanceWithSdk(): Promise<void> {
 }
 
 window.addEventListener("error", (event) => {
+  const source = String(event.filename ?? "");
+  // Кросс-доменные ошибки (обычно из-за недоступного telegram.org SDK) приходят как
+  // бесполезное «Script error.» без деталей — не забиваем ими лог и не шлём десятки запросов.
+  if (!source && (!event.message || event.message === "Script error.")) return;
   report("error", {
     message: event.message,
-    source: String(event.filename ?? "").slice(0, 200),
+    source: source.slice(0, 200),
     line: event.lineno,
   });
 });
