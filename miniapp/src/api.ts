@@ -99,6 +99,8 @@ export const api = {
       method: "PUT",
       body: { hide_distance: hideDistance },
     }),
+  sendFeedback: (text: string) =>
+    request<{ ok: boolean }>("/feedback", { method: "POST", body: { text } }),
   quiz: () => request<Quiz>("/quiz"),
   submitIq: (answers: Record<number, number>) =>
     request<QuizResult>("/quiz/iq", { method: "POST", body: { answers } }),

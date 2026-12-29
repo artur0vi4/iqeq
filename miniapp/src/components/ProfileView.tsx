@@ -1,5 +1,6 @@
 import type { Meta, Profile } from "../types";
 import { Avatar, LevelBadge } from "../ui";
+import { FeedbackButton } from "./FeedbackButton";
 import { LocationControl } from "./LocationControl";
 
 interface Props {
@@ -92,6 +93,7 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
         <button type="button" className="btn btn-secondary" onClick={() => onEdit("levels")}>
           IQ и EQ
         </button>
+        <FeedbackButton />
       </div>
 
       <p className="fineprint">

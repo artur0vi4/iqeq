@@ -12,9 +12,10 @@ from urllib.parse import urlencode
 import httpx
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import select
 
 from iqeq_api.config import ApiSettings
-from iqeq_api.db import User
+from iqeq_api.db import Feedback, User
 from iqeq_api.geo import rounded_distance_km
 from iqeq_api.main import create_app
 from iqeq_api.quiz import EQ_QUESTIONS, IQ_QUESTIONS
@@ -471,3 +472,22 @@ async def test_geo_search_handles_upstream_failure(api: Api, monkeypatch: pytest
     monkeypatch.setattr("iqeq_api.routes.search_places", broken_search)
     r = await api.client.get("/api/geo/search", params={"q": "Шереметьево"}, headers=headers_for(1))
     assert r.status_code == 502
+
+
+async def test_feedback_saved_and_rate_limited(api: Api) -> None:
+    headers = headers_for(1, username="tester")
+    short = await api.client.post("/api/feedback", json={"text": "ок"}, headers=headers)
+    assert short.status_code == 422
+    no_auth = await api.client.post("/api/feedback", json={"text": "Добавьте фото в анкету"})
+    assert no_auth.status_code == 401
+
+    ok = await api.client.post("/api/feedback", json={"text": "Добавьте фото в анкету"}, headers=headers)
+    assert ok.status_code == 200
+    assert ok.json() == {"ok": True}
+
+    spam = await api.client.post("/api/feedback", json={"text": "И ещё раз"}, headers=headers)
+    assert spam.status_code == 429
+
+    async with api.app.state.sessionmaker() as session:  # type: ignore[attr-defined]
+        rows = (await session.execute(select(Feedback.text))).scalars().all()
+    assert rows == ["Добавьте фото в анкету"]

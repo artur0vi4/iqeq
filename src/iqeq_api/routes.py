@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import logging
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import InitDataError, TelegramUser, validate_init_data
@@ -18,7 +19,7 @@ from .catalog import (
     LOOKING_FOR,
 )
 from .config import ApiSettings
-from .db import User
+from .db import Feedback, User, utcnow
 from .geo import round_coords
 from .geocode import search_places
 from .quiz import (
@@ -34,6 +35,8 @@ from .schemas import (
     AnswersIn,
     DecisionOut,
     EqQuestionOut,
+    FeedbackIn,
+    FeedbackOut,
     FeedOut,
     GeoPlaceOut,
     GeoSuggestOut,
@@ -218,6 +221,28 @@ async def update_privacy(
     user.hide_distance = payload.hide_distance
     await session.commit()
     return ProfileEnvelope(profile=profile_out(user))
+
+
+@router.post("/feedback", response_model=FeedbackOut)
+async def send_feedback(
+    payload: FeedbackIn,
+    request: Request,
+    tg_user: TgUserDep,
+    session: SessionDep,
+) -> FeedbackOut:
+    """Предложение/отзыв от пользователя: сохраняем и пересылаем автору в Telegram."""
+    me = await ensure_user(session, tg_user)
+    cutoff = utcnow() - timedelta(seconds=30)
+    recent = await session.scalar(
+        select(Feedback.id).where(Feedback.user_id == me.id, Feedback.created_at >= cutoff).limit(1)
+    )
+    if recent is not None:
+        raise HTTPException(status_code=429, detail="Слишком часто — попробуй отправить чуть позже")
+    session.add(Feedback(user_id=me.id, text=payload.text))
+    await session.commit()
+    notifier: MatchNotifier = request.app.state.notifier
+    await notifier.notify_feedback(request.app.state.settings.admin_id, me, payload.text)
+    return FeedbackOut(ok=True)
 
 
 @router.get("/geo/search", response_model=GeoSuggestOut)

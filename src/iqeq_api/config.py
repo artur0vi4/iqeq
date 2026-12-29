@@ -27,6 +27,8 @@ class ApiSettings(BaseSettings):
     notify_matches: bool = True
     # Включает приём update'ов от Telegram через POST /telegram/webhook в этом же процессе.
     bot_webhook: bool = False
+    # Telegram id автора приложения — ему приходят предложения из Mini App.
+    admin_id: int | None = None
     # Только для локальной разработки в обычном браузере (заголовок X-Dev-User).
     dev_auth: bool = False
 

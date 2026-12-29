@@ -100,6 +100,22 @@ class GeoSuggestOut(BaseModel):
     items: list[GeoPlaceOut]
 
 
+class FeedbackIn(BaseModel):
+    text: str = Field(min_length=5, max_length=1000)
+
+    @field_validator("text")
+    @classmethod
+    def _clean_text(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("слишком короткое сообщение")
+        return value
+
+
+class FeedbackOut(BaseModel):
+    ok: bool = True
+
+
 class IqQuestionOut(BaseModel):
     id: int
     text: str
