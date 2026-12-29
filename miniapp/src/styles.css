@@ -866,6 +866,31 @@ a {
   box-shadow: none;
 }
 
+.free-note {
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: rgba(255, 46, 138, 0.1);
+  border: 1px solid rgba(255, 46, 138, 0.4);
+  font-size: 14px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.free-note p {
+  margin: 0;
+}
+
+.share-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  background: var(--gradient-soft);
+  border-color: rgba(255, 46, 138, 0.4);
+}
+
 /* ---------- onboarding / levels ---------- */
 
 .level-list {

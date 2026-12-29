@@ -1,3 +1,5 @@
+import { shareUrl } from "../share";
+
 export function AboutContent() {
   return (
     <div className="about-content">
@@ -51,6 +53,23 @@ export function AboutContent() {
           <li>Расстояние можно полностью скрыть одной галочкой.</li>
           <li>Контакт (@username) открывается только после взаимной симпатии.</li>
         </ul>
+      </div>
+
+      <div className="free-note">
+        <div className="privacy-note-title">💛 Проект полностью бесплатный</div>
+        <p>
+          Никаких подписок, платных функций и скрытых платежей. Единственная просьба — расскажи об
+          IQEQ друзьям и подругам: чем нас больше, тем интереснее лента и выше шанс встретить
+          «своего» человека.
+        </p>
+        <a
+          className="btn btn-secondary btn-small"
+          href={shareUrl()}
+          target="_blank"
+          rel="noreferrer"
+        >
+          💛 Поделиться IQEQ с друзьями
+        </a>
       </div>
     </div>
   );

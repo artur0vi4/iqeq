@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { shareUrl } from "../share";
 import type { Meta, Profile } from "../types";
 import { Avatar, LevelBadge } from "../ui";
 import { FeedbackButton } from "./FeedbackButton";
@@ -89,6 +90,17 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
         suggestedCity={profile.city}
         onUpdated={onProfileChange}
       />
+
+      <div className="card share-card">
+        <div className="privacy-note-title">💛 IQEQ — бесплатный проект</div>
+        <p className="hint">
+          Без подписок и платежей. Расскажи о приложении друзьям и подругам — так нас станет
+          больше, а лента интереснее.
+        </p>
+        <a className="btn btn-primary btn-small" href={shareUrl()} target="_blank" rel="noreferrer">
+          💛 Поделиться с друзьями
+        </a>
+      </div>
 
       <div className="profile-actions">
         <button type="button" className="btn btn-secondary" onClick={() => onEdit("about")}>

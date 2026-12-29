@@ -125,7 +125,15 @@ async def test_start_sends_branded_photo_with_webapp_and_about_buttons(harness: 
     web_buttons = [button for button in flat if button.web_app]
     assert len(web_buttons) == 1
     assert web_buttons[0].web_app.url == "https://iqeq.example/app"
-    assert callback_buttons(call.reply_markup) == ["about:how", "about:who", "about:why", "about:privacy"]
+    share_buttons = [button for button in flat if button.url and button.url.startswith("https://t.me/share/url")]
+    assert len(share_buttons) == 1
+    assert callback_buttons(call.reply_markup) == [
+        "about:how",
+        "about:who",
+        "about:why",
+        "about:privacy",
+        "about:free",
+    ]
 
 
 async def test_help_sends_guide(harness: Harness) -> None:
@@ -143,6 +151,7 @@ async def test_help_sends_guide(harness: Harness) -> None:
         ("who", "Кому подходит"),
         ("why", "Зачем IQ и EQ"),
         ("privacy", "Приватность"),
+        ("free", "полностью бесплатный"),
     ],
 )
 async def test_about_buttons_switch_text(harness: Harness, section: str, needle: str) -> None:
@@ -153,7 +162,13 @@ async def test_about_buttons_switch_text(harness: Harness, section: str, needle:
     call = harness.last
     assert isinstance(call, EditMessageText)
     assert needle in (call.text or "")
-    assert callback_buttons(call.reply_markup) == ["about:how", "about:who", "about:why", "about:privacy"]
+    assert callback_buttons(call.reply_markup) == [
+        "about:how",
+        "about:who",
+        "about:why",
+        "about:privacy",
+        "about:free",
+    ]
 
 
 async def test_unknown_text_gets_hint(harness: Harness) -> None:
