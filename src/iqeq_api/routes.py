@@ -4,7 +4,7 @@ import logging
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +20,7 @@ from .catalog import (
 from .config import ApiSettings
 from .db import User
 from .geo import round_coords
+from .geocode import search_places
 from .quiz import (
     EQ_QUESTIONS,
     EQ_SCALE,
@@ -34,11 +35,14 @@ from .schemas import (
     DecisionOut,
     EqQuestionOut,
     FeedOut,
+    GeoPlaceOut,
+    GeoSuggestOut,
     IqQuestionOut,
     LevelsUpdate,
     LocationIn,
     MatchesOut,
     MetaOut,
+    PrivacyUpdate,
     ProfileEnvelope,
     ProfileUpdate,
     QuizOut,
@@ -201,6 +205,36 @@ async def update_location(
     user.lat, user.lon = round_coords(payload.lat, payload.lon)
     await session.commit()
     return ProfileEnvelope(profile=profile_out(user))
+
+
+@router.put("/me/privacy", response_model=ProfileEnvelope)
+async def update_privacy(
+    payload: PrivacyUpdate,
+    tg_user: TgUserDep,
+    session: SessionDep,
+) -> ProfileEnvelope:
+    """Настройки анонимности: скрыть расстояние от других (и не видеть его самому)."""
+    user = await ensure_user(session, tg_user)
+    user.hide_distance = payload.hide_distance
+    await session.commit()
+    return ProfileEnvelope(profile=profile_out(user))
+
+
+@router.get("/geo/search", response_model=GeoSuggestOut)
+async def geo_search(
+    q: Annotated[str, Query(min_length=2, max_length=120)],
+    _: TgUserDep,
+) -> GeoSuggestOut:
+    """Поиск адреса/места (например, «Шереметьево») через OpenStreetMap Nominatim."""
+    try:
+        places = await search_places(q)
+    except Exception:  # noqa: BLE001 — сеть/таймаут геокодера не должны ронять приложение
+        logger.exception("Ошибка геопоиска по запросу %r", q[:60])
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Геопоиск временно недоступен — выбери город из списка или поделись геолокацией",
+        ) from None
+    return GeoSuggestOut(items=[GeoPlaceOut(label=p.label, lat=p.lat, lon=p.lon) for p in places])
 
 
 @router.delete("/me/location", response_model=ProfileEnvelope)

@@ -18,6 +18,7 @@ export interface Profile {
   iq_verified: boolean;
   eq_verified: boolean;
   has_location: boolean;
+  hide_distance: boolean;
   profile_complete: boolean;
 }
 
@@ -82,4 +83,10 @@ export interface QuizResult {
 export interface DecisionResult {
   matched: boolean;
   match: MatchCard | null;
+}
+
+export interface GeoPlace {
+  label: string;
+  lat: number;
+  lon: number;
 }

@@ -24,7 +24,12 @@ class ProfileOut(BaseModel):
     iq_verified: bool
     eq_verified: bool
     has_location: bool
+    hide_distance: bool
     profile_complete: bool
+
+
+class PrivacyUpdate(BaseModel):
+    hide_distance: bool
 
 
 class ProfileEnvelope(BaseModel):
@@ -83,6 +88,16 @@ class LevelsUpdate(BaseModel):
 class LocationIn(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
+
+
+class GeoPlaceOut(BaseModel):
+    label: str
+    lat: float
+    lon: float
+
+
+class GeoSuggestOut(BaseModel):
+    items: list[GeoPlaceOut]
 
 
 class IqQuestionOut(BaseModel):

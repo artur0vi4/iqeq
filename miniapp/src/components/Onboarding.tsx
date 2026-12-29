@@ -281,6 +281,7 @@ export function Onboarding({
           <LocationControl
             compact
             hasLocation={currentProfile?.has_location ?? false}
+            hideDistance={currentProfile?.hide_distance ?? false}
             suggestedCity={city.trim()}
             onUpdated={(p) => setCurrentProfile(p)}
           />

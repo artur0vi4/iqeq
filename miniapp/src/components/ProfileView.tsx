@@ -80,6 +80,7 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
 
       <LocationControl
         hasLocation={profile.has_location}
+        hideDistance={profile.hide_distance}
         suggestedCity={profile.city}
         onUpdated={onProfileChange}
       />

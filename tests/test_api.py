@@ -421,3 +421,53 @@ async def test_unauthorized_cannot_access_quiz_or_feed(api: Api) -> None:
 async def test_telegram_webhook_disabled_by_default(api: Api) -> None:
     response = await api.client.post("/telegram/webhook", json={"update_id": 1})
     assert response.status_code == 404
+
+
+async def test_hide_distance_privacy_toggle(api: Api) -> None:
+    a = await complete_profile(
+        api, 1, username="alpha", first_name="Альфа", gender="male", looking_for="any", goals=["friends"]
+    )
+    b = await complete_profile(
+        api, 2, username="beta", first_name="Бета", gender="female", looking_for="any", goals=["friends"]
+    )
+    await api.client.put("/api/me/location", json={"lat": 55.7558, "lon": 37.6173}, headers=a)
+    await api.client.put("/api/me/location", json={"lat": 55.8458, "lon": 37.7173}, headers=b)
+
+    assert (await api.client.get("/api/feed", headers=a)).json()["items"][0]["distance_km"] is not None
+
+    res = await api.client.put("/api/me/privacy", json={"hide_distance": True}, headers=a)
+    assert res.status_code == 200
+    assert res.json()["profile"]["hide_distance"] is True
+
+    # A скрыл расстояние: ни он сам, ни B не видят distance_km друг для друга
+    assert (await api.client.get("/api/feed", headers=a)).json()["items"][0]["distance_km"] is None
+    assert (await api.client.get("/api/feed", headers=b)).json()["items"][0]["distance_km"] is None
+
+    res = await api.client.put("/api/me/privacy", json={"hide_distance": False}, headers=a)
+    assert res.json()["profile"]["hide_distance"] is False
+    assert (await api.client.get("/api/feed", headers=b)).json()["items"][0]["distance_km"] is not None
+
+
+async def test_geo_search_returns_places_and_validates(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    from iqeq_api.geocode import GeoPlace
+
+    async def fake_search(query: str, limit: int = 5) -> list[GeoPlace]:
+        return [GeoPlace(label="Шереметьево, Москва, Россия", lat=55.97, lon=37.41)]
+
+    monkeypatch.setattr("iqeq_api.routes.search_places", fake_search)
+    headers = headers_for(1)
+    r = await api.client.get("/api/geo/search", params={"q": "Шереметьево"}, headers=headers)
+    assert r.status_code == 200
+    assert r.json()["items"][0] == {"label": "Шереметьево, Москва, Россия", "lat": 55.97, "lon": 37.41}
+
+    assert (await api.client.get("/api/geo/search", params={"q": "a"}, headers=headers)).status_code == 422
+    assert (await api.client.get("/api/geo/search", params={"q": "Шереметьево"})).status_code == 401
+
+
+async def test_geo_search_handles_upstream_failure(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def broken_search(query: str, limit: int = 5) -> list[object]:
+        raise RuntimeError("nominatim down")
+
+    monkeypatch.setattr("iqeq_api.routes.search_places", broken_search)
+    r = await api.client.get("/api/geo/search", params={"q": "Шереметьево"}, headers=headers_for(1))
+    assert r.status_code == 502

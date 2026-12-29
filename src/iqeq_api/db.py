@@ -52,6 +52,8 @@ class User(Base):
     # только приблизительное расстояние до других пользователей.
     lat: Mapped[float | None] = mapped_column(Float, nullable=True)
     lon: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Анонимность: если True — расстояние с этим пользователем не показывается ни ему, ни другим.
+    hide_distance: Mapped[bool] = mapped_column(Boolean, default=False)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -79,3 +81,16 @@ def create_engine_and_session(
 async def init_db(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(_migrate_columns)
+
+
+def _migrate_columns(sync_conn) -> None:
+    """Простые миграции для уже существующих таблиц (без Alembic)."""
+    from sqlalchemy import inspect as sa_inspect
+
+    inspector = sa_inspect(sync_conn)
+    if "users" in inspector.get_table_names():
+        columns = {col["name"] for col in inspector.get_columns("users")}
+        if "hide_distance" not in columns:
+            default = "0" if sync_conn.dialect.name == "sqlite" else "FALSE"
+            sync_conn.exec_driver_sql(f"ALTER TABLE users ADD COLUMN hide_distance BOOLEAN NOT NULL DEFAULT {default}")

@@ -73,6 +73,7 @@ def profile_out(user: User) -> ProfileOut:
         iq_verified=bool(user.iq_verified),
         eq_verified=bool(user.eq_verified),
         has_location=user.lat is not None and user.lon is not None,
+        hide_distance=bool(user.hide_distance),
         profile_complete=is_profile_complete(user),
     )
 
@@ -104,6 +105,9 @@ def is_compatible(me: User, other: User) -> bool:
 
 
 def distance_km(me: User, other: User) -> float | None:
+    # Анонимность: если кто-то из двоих скрывает расстояние — не показываем его вовсе.
+    if me.hide_distance or other.hide_distance:
+        return None
     return rounded_distance_km(me.lat, me.lon, other.lat, other.lon)
 
 

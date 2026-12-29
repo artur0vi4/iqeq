@@ -2,6 +2,7 @@ import { getInitData } from "./telegram";
 import type {
   DecisionResult,
   Gender,
+  GeoPlace,
   Goal,
   LookingFor,
   MatchCard,
@@ -91,6 +92,13 @@ export const api = {
     }),
   clearLocation: () =>
     request<{ profile: Profile }>("/me/location", { method: "DELETE" }),
+  searchPlaces: (query: string) =>
+    request<{ items: GeoPlace[] }>(`/geo/search?q=${encodeURIComponent(query)}`),
+  setPrivacy: (hideDistance: boolean) =>
+    request<{ profile: Profile }>("/me/privacy", {
+      method: "PUT",
+      body: { hide_distance: hideDistance },
+    }),
   quiz: () => request<Quiz>("/quiz"),
   submitIq: (answers: Record<number, number>) =>
     request<QuizResult>("/quiz/iq", { method: "POST", body: { answers } }),
