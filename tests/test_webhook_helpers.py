@@ -4,10 +4,14 @@ from iqeq_api.db import normalize_database_url
 from iqeq_api.telegram_webhook import webhook_secret_for
 
 
-def test_normalize_database_url_postgres_to_asyncpg() -> None:
-    raw = "postgresql://user:pass@ep-test.neon.tech/neondb?sslmode=require&channel_binding=require"
-    assert normalize_database_url(raw) == "postgresql+asyncpg://user:pass@ep-test.neon.tech/neondb?ssl=require"
-    assert normalize_database_url("postgres://u:p@host/db").startswith("postgresql+asyncpg://")
+def test_normalize_database_url_postgres_to_psycopg() -> None:
+    raw = "postgresql://user:pass@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require"
+    assert (
+        normalize_database_url(raw)
+        == "postgresql+psycopg://user:pass@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require"
+    )
+    assert normalize_database_url("postgres://u:p@host/db").startswith("postgresql+psycopg://")
+    assert normalize_database_url("postgresql+asyncpg://u:p@host/db").startswith("postgresql+psycopg://")
 
 
 def test_normalize_database_url_keeps_sqlite() -> None:

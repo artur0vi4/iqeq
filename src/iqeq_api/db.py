@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
@@ -9,22 +8,15 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 def normalize_database_url(url: str) -> str:
-    """Приводит строку подключения (в т.ч. из панелей Neon/Supabase) к формату SQLAlchemy asyncpg."""
-    if url.startswith("postgres://"):
-        url = "postgresql+asyncpg://" + url[len("postgres://") :]
-    elif url.startswith("postgresql://"):
-        url = "postgresql+asyncpg://" + url[len("postgresql://") :]
-    if not url.startswith("postgresql+asyncpg://"):
-        return url
+    """Приводит строку подключения (в т.ч. из панели Supabase) к формату SQLAlchemy + psycopg.
 
-    # asyncpg не понимает libpq-параметры sslmode / channel_binding.
-    parts = urlsplit(url)
-    query = dict(parse_qsl(parts.query))
-    sslmode = query.pop("sslmode", None)
-    query.pop("channel_binding", None)
-    if sslmode and "ssl" not in query:
-        query["ssl"] = "require" if sslmode in ("allow", "prefer", "require", "verify-ca", "verify-full") else sslmode
-    return urlunsplit(parts._replace(query=urlencode(query)))
+    Драйвер psycopg выбран вместо asyncpg: он без проблем работает через Supavisor pooler Supabase.
+    """
+    if url.startswith("postgres://") or url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url.split("://", 1)[1]
+    if url.startswith("postgresql+asyncpg://"):
+        return "postgresql+psycopg://" + url.split("://", 1)[1]
+    return url
 
 
 def utcnow() -> datetime:
