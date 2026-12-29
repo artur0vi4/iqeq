@@ -100,9 +100,13 @@ cd miniapp; npm run build            # dist/ — его раздаёт iqeq-api;
 
 `/api/me` (GET/PUT), `/api/me/levels`, `/api/me/location` (PUT/DELETE), `/api/me/privacy` (PUT hide_distance),
 `/api/quiz` + `/api/quiz/iq|eq`, `/api/feed`, `/api/feed/{id}/like|pass`, `/api/matches`,
-`/api/geo/search?q=`, `/api/feedback`, `/api/meta`, `/api/health`, `/api/db-ping`, `/api/client-log`;
+`/api/geo/search?q=`, `/api/feedback` (category: idea|bug|review|other; сводка автору — `feedback_digest.py`,
+фон раз в `FEEDBACK_DIGEST_HOURS` и вручную `scripts/feedback_digest.py`), `/api/me/photos` (POST multipart, до 3 фото,
+JPEG/PNG/WebP до 5 МБ; DELETE `/api/me/photos/{id}`), `GET /api/photos/{id}?s=<подпись>` (без initData — подписанная
+ссылка, секрет из токена бота), `/api/meta`, `/api/health`, `/api/db-ping`, `/api/client-log`;
 `POST /telegram/webhook` (если включён `BOT_WEBHOOK`). Авторизация — `X-Telegram-Init-Data` (HMAC-SHA256,
 `auth.py`). В dev-режиме (`DEV_AUTH=true` + `import.meta.env.DEV`) фронт шлёт `X-Dev-User: id:Имя:username`.
+Фото хранятся в `uploads/` (gitignored), клиент сжимает через canvas (`miniapp/src/image.ts`) до 900px JPEG.
 
 ## После изменений
 

@@ -50,6 +50,7 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app_settings.uploads_dir.mkdir(parents=True, exist_ok=True)
         engine = create_async_engine(normalize_database_url(app_settings.database_url))
         await init_db(engine)
         sessionmaker = async_sessionmaker(engine, expire_on_commit=False)

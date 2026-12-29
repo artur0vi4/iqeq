@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import html
 import logging
+from collections.abc import Iterable
 from datetime import datetime
 
 from aiogram import Bot
@@ -13,11 +15,42 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import TelegramUser
 from .catalog import ICE_BREAKERS
-from .db import Decision, User, utcnow
+from .db import Decision, Photo, User, utcnow
 from .geo import rounded_distance_km
-from .schemas import MatchOut, PersonCardOut, ProfileOut
+from .schemas import MatchOut, PersonCardOut, PhotoOut, ProfileOut
 
 logger = logging.getLogger(__name__)
+
+MAX_PHOTOS = 3
+
+
+def photo_secret(bot_token: str) -> str:
+    """Секрет для подписи ссылок на фото (выводится из токена бота)."""
+    return hashlib.sha256(f"iqeq-photos:{bot_token}".encode()).hexdigest()
+
+
+def photo_signature(photo_id: int, secret: str) -> str:
+    return hmac.new(secret.encode(), str(photo_id).encode(), hashlib.sha256).hexdigest()[:24]
+
+
+def photo_url(photo_id: int, secret: str) -> str:
+    return f"/api/photos/{photo_id}?s={photo_signature(photo_id, secret)}"
+
+
+async def photos_for_user(session: AsyncSession, user_id: int) -> list[Photo]:
+    return list(await session.scalars(select(Photo).where(Photo.user_id == user_id).order_by(Photo.id)))
+
+
+async def primary_photo_ids(session: AsyncSession, user_ids: Iterable[int]) -> dict[int, int]:
+    """user_id -> id первого (главного) фото."""
+    ids = list(user_ids)
+    if not ids:
+        return {}
+    rows = await session.scalars(select(Photo).where(Photo.user_id.in_(ids)).order_by(Photo.user_id, Photo.id))
+    result: dict[int, int] = {}
+    for photo in rows:
+        result.setdefault(photo.user_id, photo.id)
+    return result
 
 
 async def ensure_user(session: AsyncSession, tg: TelegramUser) -> User:
@@ -56,7 +89,7 @@ def is_profile_complete(user: User) -> bool:
     )
 
 
-def profile_out(user: User) -> ProfileOut:
+def profile_out(user: User, photos: Iterable[Photo] = (), secret: str = "") -> ProfileOut:
     return ProfileOut(
         id=user.id,
         username=user.username,
@@ -74,6 +107,7 @@ def profile_out(user: User) -> ProfileOut:
         eq_verified=bool(user.eq_verified),
         has_location=user.lat is not None and user.lon is not None,
         hide_distance=bool(user.hide_distance),
+        photos=[PhotoOut(id=photo.id, url=photo_url(photo.id, secret)) for photo in photos],
         profile_complete=is_profile_complete(user),
     )
 
@@ -111,7 +145,7 @@ def distance_km(me: User, other: User) -> float | None:
     return rounded_distance_km(me.lat, me.lon, other.lat, other.lon)
 
 
-def card_out(me: User, other: User) -> PersonCardOut:
+def card_out(me: User, other: User, photo_url_value: str | None = None) -> PersonCardOut:
     return PersonCardOut(
         id=other.id,
         display_name=other.display_name or "",
@@ -127,6 +161,7 @@ def card_out(me: User, other: User) -> PersonCardOut:
         iq_verified=bool(other.iq_verified),
         eq_verified=bool(other.eq_verified),
         distance_km=distance_km(me, other),
+        photo_url=photo_url_value,
     )
 
 
@@ -142,8 +177,8 @@ def telegram_link(user: User) -> str:
     return f"tg://user?id={user.id}"
 
 
-def match_out(me: User, other: User, matched_at: datetime) -> MatchOut:
-    base = card_out(me, other)
+def match_out(me: User, other: User, matched_at: datetime, photo_url_value: str | None = None) -> MatchOut:
+    base = card_out(me, other, photo_url_value=photo_url_value)
     return MatchOut(
         **base.model_dump(),
         username=other.username,
@@ -194,7 +229,7 @@ async def decide(session: AsyncSession, from_id: int, to_id: int, kind: str) -> 
     await session.commit()
 
 
-async def list_matches(session: AsyncSession, me: User) -> list[MatchOut]:
+async def list_matches(session: AsyncSession, me: User, secret: str = "") -> list[MatchOut]:
     liked_ids = select(Decision.to_id).where(Decision.from_id == me.id, Decision.kind == "like")
     reciprocal = list(
         await session.scalars(
@@ -208,8 +243,21 @@ async def list_matches(session: AsyncSession, me: User) -> list[MatchOut]:
     if not reciprocal:
         return []
     by_id = {decision.from_id: decision for decision in reciprocal}
-    others = list(await session.scalars(select(User).where(User.id.in_(by_id.keys()))))
-    matches = [match_out(me, other, by_id[other.id].created_at) for other in others if is_profile_complete(other)]
+    others = [
+        other
+        for other in await session.scalars(select(User).where(User.id.in_(by_id.keys())))
+        if is_profile_complete(other)
+    ]
+    primary = await primary_photo_ids(session, [other.id for other in others])
+    matches = [
+        match_out(
+            me,
+            other,
+            by_id[other.id].created_at,
+            photo_url_value=photo_url(primary[other.id], secret) if other.id in primary else None,
+        )
+        for other in others
+    ]
     matches.sort(key=lambda match: match.matched_at, reverse=True)
     return matches
 

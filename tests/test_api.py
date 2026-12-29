@@ -63,6 +63,7 @@ async def api(tmp_path: Path) -> AsyncGenerator[Api, None]:
         bot_token=SecretStr(TEST_TOKEN),
         database_url=f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}",
         miniapp_dist=tmp_path / "no-dist",
+        uploads_dir=tmp_path / "uploads",
         notify_matches=False,
         dev_auth=False,
         _env_file=None,
@@ -472,6 +473,61 @@ async def test_geo_search_handles_upstream_failure(api: Api, monkeypatch: pytest
     monkeypatch.setattr("iqeq_api.routes.search_places", broken_search)
     r = await api.client.get("/api/geo/search", params={"q": "Шереметьево"}, headers=headers_for(1))
     assert r.status_code == 502
+
+
+async def test_photo_upload_signed_url_limit_and_delete(api: Api) -> None:
+    headers = await complete_profile(
+        api, 1, username="alpha", first_name="Альфа", gender="male", looking_for="female", goals=["friends"]
+    )
+    jpeg = b"\xff\xd8\xff\xe0" + b"fake-jpeg-data" * 4
+    r = await api.client.post("/api/me/photos", files={"file": ("photo.jpg", jpeg, "image/jpeg")}, headers=headers)
+    assert r.status_code == 200, r.text
+    profile = r.json()["profile"]
+    assert len(profile["photos"]) == 1
+    photo_id = profile["photos"][0]["id"]
+    url = profile["photos"][0]["url"]
+    assert url.startswith(f"/api/photos/{photo_id}?s=")
+
+    # подписанная ссылка работает без заголовков авторизации; без подписи — 403
+    img = await api.client.get(url)
+    assert img.status_code == 200
+    assert img.content == jpeg
+    assert (await api.client.get(f"/api/photos/{photo_id}")).status_code == 403
+    assert (await api.client.get(f"/api/photos/{photo_id}?s=bad")).status_code == 403
+
+    # в ленте другого пользователя есть photo_url
+    other = await complete_profile(
+        api, 2, username="beta", first_name="Бета", gender="female", looking_for="male", goals=["friends"]
+    )
+    feed = (await api.client.get("/api/feed", headers=other)).json()["items"]
+    assert feed[0]["photo_url"] == url
+
+    # не изображение
+    png = b"\x89PNG\r\n\x1a\n" + b"x" * 20
+    bad = await api.client.post(
+        "/api/me/photos", files={"file": ("note.txt", b"hello world", "text/plain")}, headers=headers
+    )
+    assert bad.status_code == 415
+    fake = await api.client.post(
+        "/api/me/photos", files={"file": ("note.jpg", b"not really a jpeg", "image/jpeg")}, headers=headers
+    )
+    assert fake.status_code == 415
+
+    # максимум 3 фото
+    for _ in range(2):
+        rr = await api.client.post("/api/me/photos", files={"file": ("p.png", png, "image/png")}, headers=headers)
+        assert rr.status_code == 200
+    too_many = await api.client.post("/api/me/photos", files={"file": ("p.png", png, "image/png")}, headers=headers)
+    assert too_many.status_code == 409
+
+    # удаление своего фото; чужое удалить нельзя
+    photos = (await api.client.get("/api/me", headers=headers)).json()["profile"]["photos"]
+    assert len(photos) == 3
+    d = await api.client.delete(f"/api/me/photos/{photo_id}", headers=headers)
+    assert d.status_code == 200
+    assert len(d.json()["profile"]["photos"]) == 2
+    assert (await api.client.get(url)).status_code == 404
+    assert (await api.client.delete(f"/api/me/photos/{photos[1]['id']}", headers=other)).status_code == 404
 
 
 async def test_feedback_saved_and_rate_limited(api: Api) -> None:

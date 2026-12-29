@@ -54,7 +54,16 @@ export function Matches({ meta }: { meta: Meta }) {
             return (
               <article key={match.id} className="card match-card">
                 <div className="person-top">
-                  <Avatar name={match.display_name} size={52} />
+                  {match.photo_url ? (
+                    <img
+                      className="avatar-photo"
+                      src={match.photo_url}
+                      alt={`Фото: ${match.display_name}`}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <Avatar name={match.display_name} size={52} />
+                  )}
                   <div className="person-head">
                     <div className="person-name display">
                       {match.display_name}, {match.age}

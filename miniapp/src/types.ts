@@ -2,6 +2,11 @@ export type Goal = "romance" | "friends" | "networking";
 export type Gender = "male" | "female";
 export type LookingFor = "male" | "female" | "any";
 
+export interface Photo {
+  id: number;
+  url: string;
+}
+
 export interface Profile {
   id: number;
   username: string | null;
@@ -19,6 +24,7 @@ export interface Profile {
   eq_verified: boolean;
   has_location: boolean;
   hide_distance: boolean;
+  photos: Photo[];
   profile_complete: boolean;
 }
 
@@ -46,6 +52,7 @@ export interface PersonCard {
   iq_verified: boolean;
   eq_verified: boolean;
   distance_km: number | null;
+  photo_url: string | null;
 }
 
 export interface MatchCard extends PersonCard {

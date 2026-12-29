@@ -125,8 +125,13 @@ function PersonCardView({
   const distance = formatDistance(card.distance_km);
   return (
     <article className="card person-card">
+      {card.photo_url && (
+        <div className="person-photo">
+          <img src={card.photo_url} alt={`Фото: ${card.display_name}`} loading="lazy" />
+        </div>
+      )}
       <div className="person-top">
-        <Avatar name={card.display_name} size={64} />
+        {!card.photo_url && <Avatar name={card.display_name} size={64} />}
         <div className="person-head">
           <div className="person-name display">
             {card.display_name}, {card.age}

@@ -5,6 +5,7 @@ import { Avatar, LevelBadge } from "../ui";
 import { FeedbackButton } from "./FeedbackButton";
 import { AboutContent } from "./Intro";
 import { LocationControl } from "./LocationControl";
+import { PhotoUploader } from "./PhotoUploader";
 
 interface Props {
   profile: Profile;
@@ -25,9 +26,21 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
         </div>
       </div>
 
+      <div className="card">
+        <PhotoUploader photos={profile.photos} onUpdated={onProfileChange} />
+      </div>
+
       <div className="card profile-card">
         <div className="person-top">
-          <Avatar name={profile.display_name} size={64} />
+          {profile.photos[0] ? (
+            <img
+              className="avatar-photo"
+              src={profile.photos[0].url}
+              alt="Твоё фото"
+            />
+          ) : (
+            <Avatar name={profile.display_name} size={64} />
+          )}
           <div className="person-head">
             <div className="person-name display">
               {profile.display_name}

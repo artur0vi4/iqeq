@@ -23,6 +23,7 @@ class ApiSettings(BaseSettings):
     # Render сам подставляет публичный адрес сервиса в RENDER_EXTERNAL_URL.
     render_external_url: str | None = None
     miniapp_dist: Path = Path("miniapp/dist")
+    uploads_dir: Path = Path("uploads")
     init_data_max_age: int = 86400
     notify_matches: bool = True
     # Включает приём update'ов от Telegram через POST /telegram/webhook в этом же процессе.

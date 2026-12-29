@@ -3,6 +3,7 @@ import { api } from "../api";
 import type { Gender, Goal, LookingFor, Meta, Profile, Quiz } from "../types";
 import { ChipButton } from "../ui";
 import { LocationControl } from "./LocationControl";
+import { PhotoUploader } from "./PhotoUploader";
 import { QuizRunner } from "./Quiz";
 
 type Step = "about" | "interests" | "levels" | "quiz-iq" | "quiz-eq";
@@ -257,6 +258,10 @@ export function Onboarding({
               placeholder="Как тебя называть"
             />
           </label>
+          <PhotoUploader
+            photos={currentProfile?.photos ?? []}
+            onUpdated={(p) => setCurrentProfile(p)}
+          />
           <div className="field-row">
             <label className="field">
               <span>Возраст</span>

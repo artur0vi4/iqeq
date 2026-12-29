@@ -22,23 +22,41 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(
-  path: string,
-  options: { method?: string; body?: unknown } = {},
-): Promise<T> {
+function authHeaders(): Record<string, string> {
   // initData: из SDK, если он загрузился, иначе из hash URL запуска Telegram.
   const initData = getInitData();
   // Локальная разработка в обычном браузере: работает только при DEV_AUTH=true на бэкенде.
   const devUser = import.meta.env.DEV && !initData ? "990001:Tester:test_user" : null;
   const headers: Record<string, string> = {};
+  if (initData) headers["X-Telegram-Init-Data"] = initData;
+  if (devUser) headers["X-Dev-User"] = devUser;
+  return headers;
+}
+
+async function throwApiError(response: Response): Promise<never> {
+  let detail = `Ошибка ${response.status}`;
+  try {
+    const data = (await response.json()) as {
+      detail?: string | { msg?: string }[];
+    };
+    if (typeof data.detail === "string") {
+      detail = data.detail;
+    } else if (Array.isArray(data.detail) && data.detail[0]?.msg) {
+      detail = String(data.detail[0].msg);
+    }
+  } catch {
+    // ответ не JSON — оставляем общий текст ошибки
+  }
+  throw new ApiError(response.status, detail);
+}
+
+async function request<T>(
+  path: string,
+  options: { method?: string; body?: unknown } = {},
+): Promise<T> {
+  const headers = authHeaders();
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
-  }
-  if (initData) {
-    headers["X-Telegram-Init-Data"] = initData;
-  }
-  if (devUser) {
-    headers["X-Dev-User"] = devUser;
   }
 
   const response = await fetch(`/api${path}`, {
@@ -47,23 +65,7 @@ async function request<T>(
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
 
-  if (!response.ok) {
-    let detail = `Ошибка ${response.status}`;
-    try {
-      const data = (await response.json()) as {
-        detail?: string | { msg?: string }[];
-      };
-      if (typeof data.detail === "string") {
-        detail = data.detail;
-      } else if (Array.isArray(data.detail) && data.detail[0]?.msg) {
-        detail = String(data.detail[0].msg);
-      }
-    } catch {
-      // ответ не JSON — оставляем общий текст ошибки
-    }
-    throw new ApiError(response.status, detail);
-  }
-
+  if (!response.ok) await throwApiError(response);
   return (await response.json()) as T;
 }
 
@@ -101,6 +103,19 @@ export const api = {
     }),
   sendFeedback: (text: string, category: "idea" | "bug" | "review" | "other") =>
     request<{ ok: boolean }>("/feedback", { method: "POST", body: { text, category } }),
+  uploadPhoto: async (file: Blob) => {
+    const form = new FormData();
+    form.append("file", file, "photo.jpg");
+    const response = await fetch("/api/me/photos", {
+      method: "POST",
+      headers: authHeaders(),
+      body: form,
+    });
+    if (!response.ok) await throwApiError(response);
+    return (await response.json()) as { profile: Profile };
+  },
+  deletePhoto: (photoId: number) =>
+    request<{ profile: Profile }>(`/me/photos/${photoId}`, { method: "DELETE" }),
   quiz: () => request<Quiz>("/quiz"),
   submitIq: (answers: Record<number, number>) =>
     request<QuizResult>("/quiz/iq", { method: "POST", body: { answers } }),

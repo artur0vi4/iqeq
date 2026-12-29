@@ -1,11 +1,24 @@
 from __future__ import annotations
 
+import hmac
 import logging
+import uuid
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
+from fastapi.responses import FileResponse
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +32,7 @@ from .catalog import (
     LOOKING_FOR,
 )
 from .config import ApiSettings
-from .db import Feedback, User, utcnow
+from .db import Feedback, Photo, User, utcnow
 from .geo import round_coords
 from .geocode import search_places
 from .quiz import (
@@ -52,6 +65,7 @@ from .schemas import (
     QuizResultOut,
 )
 from .services import (
+    MAX_PHOTOS,
     MatchNotifier,
     card_out,
     decide,
@@ -62,12 +76,20 @@ from .services import (
     list_candidates,
     list_matches,
     match_out,
+    photo_secret,
+    photo_signature,
+    photo_url,
+    photos_for_user,
+    primary_photo_ids,
     profile_out,
 )
 
 logger = logging.getLogger("iqeq_api.client")
 
 router = APIRouter(prefix="/api")
+
+MAX_PHOTO_BYTES = 5 * 1024 * 1024
+PHOTO_MEDIA_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 
 
 def _settings(request: Request) -> ApiSettings:
@@ -111,8 +133,29 @@ async def get_tg_user(request: Request) -> TelegramUser:
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Нужна авторизация через Telegram")
 
 
+def get_settings_dep(request: Request) -> ApiSettings:
+    return _settings(request)
+
+
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 TgUserDep = Annotated[TelegramUser, Depends(get_tg_user)]
+SettingsDep = Annotated[ApiSettings, Depends(get_settings_dep)]
+
+
+async def _profile_envelope(session: AsyncSession, user: User, settings: ApiSettings) -> ProfileEnvelope:
+    photos = await photos_for_user(session, user.id)
+    secret = photo_secret(settings.bot_token.get_secret_value())
+    return ProfileEnvelope(profile=profile_out(user, photos, secret))
+
+
+def _detect_image_ext(data: bytes) -> str | None:
+    if data[:3] == b"\xff\xd8\xff":
+        return ".jpg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
 
 
 @router.get("/health")
@@ -122,7 +165,7 @@ async def health() -> dict[str, str]:
 
 @router.get("/db-ping")
 async def db_ping(session: SessionDep) -> dict[str, str]:
-    """Проверка БД для внешнего keep-alive (Render + Supabase не засыпают)."""
+    """Проверка БД для внешнего keep-alive."""
     await session.execute(text("SELECT 1"))
     return {"db": "ok"}
 
@@ -154,9 +197,10 @@ async def meta() -> MetaOut:
 async def get_me(
     tg_user: TgUserDep,
     session: SessionDep,
+    settings: SettingsDep,
 ) -> ProfileEnvelope:
     user = await ensure_user(session, tg_user)
-    return ProfileEnvelope(profile=profile_out(user))
+    return await _profile_envelope(session, user, settings)
 
 
 @router.put("/me", response_model=ProfileEnvelope)
@@ -164,12 +208,13 @@ async def update_me(
     payload: ProfileUpdate,
     tg_user: TgUserDep,
     session: SessionDep,
+    settings: SettingsDep,
 ) -> ProfileEnvelope:
     user = await ensure_user(session, tg_user)
     for field, value in payload.model_dump().items():
         setattr(user, field, value)
     await session.commit()
-    return ProfileEnvelope(profile=profile_out(user))
+    return await _profile_envelope(session, user, settings)
 
 
 @router.put("/me/levels", response_model=ProfileEnvelope)
@@ -177,6 +222,7 @@ async def update_levels(
     payload: LevelsUpdate,
     tg_user: TgUserDep,
     session: SessionDep,
+    settings: SettingsDep,
 ) -> ProfileEnvelope:
     user = await ensure_user(session, tg_user)
     if payload.iq_level is not None:
@@ -194,7 +240,7 @@ async def update_levels(
             )
         user.eq_level = payload.eq_level
     await session.commit()
-    return ProfileEnvelope(profile=profile_out(user))
+    return await _profile_envelope(session, user, settings)
 
 
 @router.put("/me/location", response_model=ProfileEnvelope)
@@ -202,12 +248,13 @@ async def update_location(
     payload: LocationIn,
     tg_user: TgUserDep,
     session: SessionDep,
+    settings: SettingsDep,
 ) -> ProfileEnvelope:
     user = await ensure_user(session, tg_user)
     # Точный адрес не храним: только округлённые координаты (~1 км).
     user.lat, user.lon = round_coords(payload.lat, payload.lon)
     await session.commit()
-    return ProfileEnvelope(profile=profile_out(user))
+    return await _profile_envelope(session, user, settings)
 
 
 @router.put("/me/privacy", response_model=ProfileEnvelope)
@@ -215,12 +262,108 @@ async def update_privacy(
     payload: PrivacyUpdate,
     tg_user: TgUserDep,
     session: SessionDep,
+    settings: SettingsDep,
 ) -> ProfileEnvelope:
     """Настройки анонимности: скрыть расстояние от других (и не видеть его самому)."""
     user = await ensure_user(session, tg_user)
     user.hide_distance = payload.hide_distance
     await session.commit()
-    return ProfileEnvelope(profile=profile_out(user))
+    return await _profile_envelope(session, user, settings)
+
+
+@router.delete("/me/location", response_model=ProfileEnvelope)
+async def delete_location(
+    tg_user: TgUserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> ProfileEnvelope:
+    user = await ensure_user(session, tg_user)
+    user.lat = None
+    user.lon = None
+    await session.commit()
+    return await _profile_envelope(session, user, settings)
+
+
+@router.post("/me/photos", response_model=ProfileEnvelope)
+async def upload_photo(
+    file: Annotated[UploadFile, File()],
+    tg_user: TgUserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> ProfileEnvelope:
+    """Загрузка фото в анкету (до 3 штук).
+
+    Клиент сжимает фото перед отправкой; сервер проверяет размер и сигнатуру файла.
+    """
+    user = await ensure_user(session, tg_user)
+    existing = await photos_for_user(session, user.id)
+    if len(existing) >= MAX_PHOTOS:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Можно загрузить не больше {MAX_PHOTOS} фото — удали одно, чтобы добавить новое",
+        )
+    if (file.content_type or "") not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Формат не поддерживается: нужен JPEG, PNG или WebP",
+        )
+    data = await file.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Фото больше 5 МБ — выбери поменьше"
+        )
+    ext = _detect_image_ext(data)
+    if ext is None:
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Файл не похож на изображение")
+    settings.uploads_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid.uuid4().hex}{ext}"
+    (settings.uploads_dir / filename).write_bytes(data)
+    session.add(Photo(user_id=user.id, filename=filename))
+    await session.commit()
+    return await _profile_envelope(session, user, settings)
+
+
+@router.delete("/me/photos/{photo_id}", response_model=ProfileEnvelope)
+async def delete_photo(
+    photo_id: int,
+    tg_user: TgUserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> ProfileEnvelope:
+    user = await ensure_user(session, tg_user)
+    photo = await session.get(Photo, photo_id)
+    if photo is None or photo.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Фото не найдено")
+    path = settings.uploads_dir / photo.filename
+    await session.delete(photo)
+    await session.commit()
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        logger.warning("Не удалось удалить файл фото %s", path)
+    return await _profile_envelope(session, user, settings)
+
+
+@router.get("/photos/{photo_id}")
+async def get_photo(
+    photo_id: int,
+    session: SessionDep,
+    settings: SettingsDep,
+    s: str = "",
+) -> FileResponse:
+    """Отдаёт фото только по подписанной ссылке (подпись привязана к id фото)."""
+    secret = photo_secret(settings.bot_token.get_secret_value())
+    expected = photo_signature(photo_id, secret)
+    if not s or not hmac.compare_digest(s, expected):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Ссылка на фото недействительна")
+    photo = await session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Фото не найдено")
+    path = settings.uploads_dir / photo.filename
+    if not path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Фото не найдено")
+    media_type = PHOTO_MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.post("/feedback", response_model=FeedbackOut)
@@ -250,7 +393,7 @@ async def geo_search(
     q: Annotated[str, Query(min_length=2, max_length=120)],
     _: TgUserDep,
 ) -> GeoSuggestOut:
-    """Поиск адреса/места (например, «Шереметьево») через OpenStreetMap Nominatim."""
+    """Поиск адреса/места через OpenStreetMap Nominatim."""
     try:
         places = await search_places(q)
     except Exception:  # noqa: BLE001 — сеть/таймаут геокодера не должны ронять приложение
@@ -260,18 +403,6 @@ async def geo_search(
             detail="Геопоиск временно недоступен — выбери город из списка или поделись геолокацией",
         ) from None
     return GeoSuggestOut(items=[GeoPlaceOut(label=p.label, lat=p.lat, lon=p.lon) for p in places])
-
-
-@router.delete("/me/location", response_model=ProfileEnvelope)
-async def delete_location(
-    tg_user: TgUserDep,
-    session: SessionDep,
-) -> ProfileEnvelope:
-    user = await ensure_user(session, tg_user)
-    user.lat = None
-    user.lon = None
-    await session.commit()
-    return ProfileEnvelope(profile=profile_out(user))
 
 
 @router.get("/quiz", response_model=QuizOut)
@@ -330,12 +461,23 @@ async def submit_eq(
 async def feed(
     tg_user: TgUserDep,
     session: SessionDep,
+    settings: SettingsDep,
 ) -> FeedOut:
     user = await ensure_user(session, tg_user)
     if not is_profile_complete(user):
         raise HTTPException(status_code=409, detail="Сначала заполни профиль и укажи IQ и EQ")
     candidates = await list_candidates(session, user)
-    return FeedOut(items=[card_out(user, other) for other in candidates])
+    secret = photo_secret(settings.bot_token.get_secret_value())
+    primary = await primary_photo_ids(session, [other.id for other in candidates])
+    items = [
+        card_out(
+            user,
+            other,
+            photo_url_value=photo_url(primary[other.id], secret) if other.id in primary else None,
+        )
+        for other in candidates
+    ]
+    return FeedOut(items=items)
 
 
 async def _load_target(session: AsyncSession, me: User, target_id: int) -> User:
@@ -351,6 +493,7 @@ async def like_user(
     request: Request,
     tg_user: TgUserDep,
     session: SessionDep,
+    settings: SettingsDep,
 ) -> DecisionOut:
     me = await ensure_user(session, tg_user)
     if not is_profile_complete(me):
@@ -363,7 +506,14 @@ async def like_user(
 
     reverse = await get_decision(session, target.id, me.id)
     if reverse is not None and reverse.kind == "like":
-        match = match_out(me, target, reverse.created_at)
+        secret = photo_secret(settings.bot_token.get_secret_value())
+        primary = await primary_photo_ids(session, [target.id])
+        match = match_out(
+            me,
+            target,
+            reverse.created_at,
+            photo_url_value=photo_url(primary[target.id], secret) if target.id in primary else None,
+        )
         if not already_liked:
             notifier: MatchNotifier = request.app.state.notifier
             await notifier.notify_match(me, target, icebreaker_for(me.id, target.id))
@@ -389,8 +539,10 @@ async def pass_user(
 async def get_matches(
     tg_user: TgUserDep,
     session: SessionDep,
+    settings: SettingsDep,
 ) -> MatchesOut:
     me = await ensure_user(session, tg_user)
     if not is_profile_complete(me):
         raise HTTPException(status_code=409, detail="Сначала заполни профиль и укажи IQ и EQ")
-    return MatchesOut(items=await list_matches(session, me))
+    secret = photo_secret(settings.bot_token.get_secret_value())
+    return MatchesOut(items=await list_matches(session, me, secret))

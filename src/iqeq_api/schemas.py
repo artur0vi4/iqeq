@@ -8,6 +8,11 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from .catalog import INTERESTS
 
 
+class PhotoOut(BaseModel):
+    id: int
+    url: str
+
+
 class ProfileOut(BaseModel):
     id: int
     username: str | None
@@ -25,6 +30,7 @@ class ProfileOut(BaseModel):
     eq_verified: bool
     has_location: bool
     hide_distance: bool
+    photos: list[PhotoOut] = Field(default_factory=list)
     profile_complete: bool
 
 
@@ -161,6 +167,7 @@ class PersonCardOut(BaseModel):
     iq_verified: bool
     eq_verified: bool
     distance_km: float | None
+    photo_url: str | None = None
 
 
 class FeedOut(BaseModel):
