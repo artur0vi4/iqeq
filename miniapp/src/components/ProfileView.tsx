@@ -107,8 +107,9 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
       <div className="share-card">
         <div className="note-title">Проект полностью бесплатный</div>
         <p className="hint">
-          Без подписок и платежей. Расскажи о приложении друзьям и подругам — так нас станет
-          больше, а лента интереснее.
+          Без подписок, рекламы и скрытых платежей. IQEQ создан, чтобы люди находили друг друга,
+          а не чтобы зарабатывать на внимании. Бесплатный проект растёт только через людей:
+          расскажи друзьям и знакомым — это главная помощь.
         </p>
         <a className="btn btn-primary btn-small" href={shareUrl()} target="_blank" rel="noreferrer">
           Поделиться с друзьями
