@@ -113,6 +113,7 @@ async def complete_profile(
 
 async def test_health_and_meta_are_public(api: Api) -> None:
     assert (await api.client.get("/api/health")).json() == {"status": "ok"}
+    assert (await api.client.get("/api/db-ping")).json() == {"db": "ok"}
     assert (await api.client.post("/api/client-log", json={"event": "boot", "ua": "test"})).status_code == 204
     meta = (await api.client.get("/api/meta")).json()
     assert meta["goals"]["romance"] == "Отношения"

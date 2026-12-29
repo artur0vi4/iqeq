@@ -168,14 +168,38 @@ Mini App в dev-режиме ходит с заголовком `X-Dev-User: 990
 
 ## Деплой
 
-- **Один VPS / Render Web Service**: `iqeq-api` раздаёт API и Mini App на `$PORT` за HTTPS-доменом,
-  `iqeq-bot` — отдельным процессом (long polling). На Render хватит Web Service + Background Worker.
+### Бесплатно: Render + Supabase (рекомендуется)
+
+Один бесплатный Web Service на Render (Docker) раздаёт API + Mini App и принимает вебхук бота;
+бесплатная Postgres — Supabase (Session pooler; Neon из РФ отдаёт Access Blocked).
+
+1. **Supabase**: https://supabase.com/dashboard → New project (Free, Central EU) → **Connect** →
+   **Session pooler** → скопировать строку подключения.
+2. **Render**: https://dashboard.render.com → New + → **Blueprint** → выбрать репозиторий →
+   Render прочитает `render.yaml` и спросит переменные:
+   - `BOT_TOKEN` — токен от `@BotFather`;
+   - `DATABASE_URL` — строка Session pooler из Supabase.
+3. После деплоя Render сам подставит `RENDER_EXTERNAL_URL` (`https://<name>.onrender.com`):
+   приложение установит вебхук `…/telegram/webhook`, выставит команды и будет слать кнопку WebApp
+   в `/start` и в уведомлениях о мэтчах. Меню-кнопку бота можно поставить один раз через
+   `setChatMenuButton` на тот же URL.
+
+Нюансы бесплатного тарифа Render: сервис засыпает после 15 минут без HTTP-запросов, первое
+сообщение/открытие может занять 30–60 секунд. Вебхук Telegram сам будит сервис. Supabase Free
+ставит проект на паузу после 7 дней без активности — стоит периодически дёргать `/api/db-ping`
+(например, GitHub Actions cron раз в 3 дня).
+
+### Локально / VPS / Docker
+
+- `iqeq-api` раздаёт API и Mini App на `$PORT`, `iqeq-bot` — отдельный процесс (long polling).
 - **Docker**: `docker build -t iqeq-bot .` (multi-stage: node собирает `miniapp`, Python-образ
-  ставит пакет и раздаёт статику). API: `docker run --env-file .env -p 8000:8000 iqeq-bot`.
-  Бот тем же образом: `docker run --env-file .env iqeq-bot iqeq-bot`.
-  (Dockerfile написан, но локально не собирался — Docker на машине не установлен.)
-- SQLite подходит для старта; при росте — `DATABASE_URL` на PostgreSQL (модели SQLAlchemy совместимы,
-  миграции стоит добавить через Alembic).
+  ставит пакет и раздаёт статику). `docker run --env-file .env -p 8000:8000 iqeq-bot`.
+- **Tuna / туннели**: бесплатная Tuna режет ответы больше ~20 КБ, поэтому в `vite.config.ts`
+  Mini App собирается на Preact через compat-алиасы и `preserveModules` — каждый JS-файл
+  получается меньше 14 КБ. Для полноценного хостинга это не обязательно, но позволяет
+  тестировать приложение через бесплатный туннель с ПК.
+- SQLite подходит для старта; при росте — PostgreSQL (`DATABASE_URL`), миграции стоит добавить
+  через Alembic.
 
 ## Дальше можно добавить
 

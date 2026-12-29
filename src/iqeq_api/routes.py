@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import InitDataError, TelegramUser, validate_init_data
@@ -110,6 +111,13 @@ TgUserDep = Annotated[TelegramUser, Depends(get_tg_user)]
 @router.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@router.get("/db-ping")
+async def db_ping(session: SessionDep) -> dict[str, str]:
+    """Проверка БД для внешнего keep-alive (Render + Supabase не засыпают)."""
+    await session.execute(text("SELECT 1"))
+    return {"db": "ok"}
 
 
 @router.post("/client-log", status_code=status.HTTP_204_NO_CONTENT)
