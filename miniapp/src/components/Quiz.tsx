@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import { resultShareUrl } from "../share";
 import type { Quiz as QuizData, QuizResult } from "../types";
 
 interface Props {
@@ -55,6 +56,14 @@ export function QuizRunner({ kind, quiz, onDone, onCancel }: Props) {
           <button type="button" className="btn btn-primary" onClick={onDone}>
             Продолжить
           </button>
+          <a
+            className="btn btn-secondary"
+            href={resultShareUrl(kind, result.label)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Поделиться результатом
+          </a>
         </div>
       </div>
     );
