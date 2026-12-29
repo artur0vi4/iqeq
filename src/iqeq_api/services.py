@@ -227,14 +227,17 @@ class MatchNotifier:
         await self._notify(first, second, icebreaker)
         await self._notify(second, first, icebreaker)
 
-    async def notify_feedback(self, admin_id: int | None, user: User, text: str) -> None:
+    async def notify_feedback(self, admin_id: int | None, user: User, text: str, category: str = "other") -> None:
         """Пересылает предложение пользователя автору приложения в Telegram (best effort)."""
         if self._bot is None or admin_id is None:
             return
+        from .feedback_digest import CATEGORY_LABELS
+
+        label = CATEGORY_LABELS.get(category, "Другое")
         who = html.escape(user.display_name or "Пользователь")
         contact = f"@{user.username}" if user.username else f"id {user.id}"
         message = (
-            "💡 <b>Новое предложение из IQEQ</b>\n\n"
+            f"💡 <b>Новое сообщение из IQEQ — {label}</b>\n\n"
             f"От: <b>{who}</b> ({html.escape(contact)}, id {user.id})\n\n"
             f"{html.escape(text)}"
         )

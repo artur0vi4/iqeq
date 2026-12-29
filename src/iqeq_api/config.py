@@ -29,6 +29,8 @@ class ApiSettings(BaseSettings):
     bot_webhook: bool = False
     # Telegram id автора приложения — ему приходят предложения из Mini App.
     admin_id: int | None = None
+    # Раз в сколько часов присылать автору сводку накопленных отзывов (0 — выключить).
+    feedback_digest_hours: float = 24.0
     # Только для локальной разработки в обычном браузере (заголовок X-Dev-User).
     dev_auth: bool = False
 

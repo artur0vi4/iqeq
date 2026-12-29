@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hmac
 import logging
 from collections.abc import AsyncIterator
@@ -16,6 +18,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from .config import ApiSettings, load_api_settings
 from .db import init_db, normalize_database_url
+from .feedback_digest import digest_loop
 from .routes import router
 from .services import MatchNotifier
 from .telegram_webhook import COMMANDS, create_dispatcher, webhook_secret_for
@@ -84,9 +87,25 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
         app.state.dispatcher = dispatcher
         app.state.webhook_secret = webhook_secret
         app.state.notifier = MatchNotifier(bot, app_settings.public_url)
+
+        digest_task: asyncio.Task[None] | None = None
+        if bot is not None and app_settings.admin_id is not None and app_settings.feedback_digest_hours > 0:
+            digest_task = asyncio.create_task(
+                digest_loop(
+                    sessionmaker,
+                    bot,
+                    app_settings.admin_id,
+                    app_settings.feedback_digest_hours,
+                )
+            )
+
         try:
             yield
         finally:
+            if digest_task is not None:
+                digest_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await digest_task
             if bot is not None:
                 await bot.session.close()
             await engine.dispose()

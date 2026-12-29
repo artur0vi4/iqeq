@@ -238,10 +238,10 @@ async def send_feedback(
     )
     if recent is not None:
         raise HTTPException(status_code=429, detail="Слишком часто — попробуй отправить чуть позже")
-    session.add(Feedback(user_id=me.id, text=payload.text))
+    session.add(Feedback(user_id=me.id, text=payload.text, category=payload.category))
     await session.commit()
     notifier: MatchNotifier = request.app.state.notifier
-    await notifier.notify_feedback(request.app.state.settings.admin_id, me, payload.text)
+    await notifier.notify_feedback(request.app.state.settings.admin_id, me, payload.text, payload.category)
     return FeedbackOut(ok=True)
 
 

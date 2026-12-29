@@ -481,13 +481,26 @@ async def test_feedback_saved_and_rate_limited(api: Api) -> None:
     no_auth = await api.client.post("/api/feedback", json={"text": "Добавьте фото в анкету"})
     assert no_auth.status_code == 401
 
-    ok = await api.client.post("/api/feedback", json={"text": "Добавьте фото в анкету"}, headers=headers)
+    ok = await api.client.post(
+        "/api/feedback",
+        json={"text": "Добавьте фото в анкету", "category": "idea"},
+        headers=headers,
+    )
     assert ok.status_code == 200
     assert ok.json() == {"ok": True}
 
     spam = await api.client.post("/api/feedback", json={"text": "И ещё раз"}, headers=headers)
     assert spam.status_code == 429
 
+    bad_category = await api.client.post(
+        "/api/feedback",
+        json={"text": "Проверка категории", "category": "hack"},
+        headers=headers,
+    )
+    assert bad_category.status_code == 422
+
     async with api.app.state.sessionmaker() as session:  # type: ignore[attr-defined]
-        rows = (await session.execute(select(Feedback.text))).scalars().all()
-    assert rows == ["Добавьте фото в анкету"]
+        items = list(await session.scalars(select(Feedback)))
+    assert [(item.text, item.category, item.digested_at) for item in items] == [
+        ("Добавьте фото в анкету", "idea", None)
+    ]

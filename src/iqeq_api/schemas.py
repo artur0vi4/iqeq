@@ -102,6 +102,7 @@ class GeoSuggestOut(BaseModel):
 
 class FeedbackIn(BaseModel):
     text: str = Field(min_length=5, max_length=1000)
+    category: Literal["idea", "bug", "review", "other"] = "other"
 
     @field_validator("text")
     @classmethod

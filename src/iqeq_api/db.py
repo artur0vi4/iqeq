@@ -77,8 +77,10 @@ class Feedback(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    category: Mapped[str] = mapped_column(String(16), default="other")  # idea | bug | review | other
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    digested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 def create_engine_and_session(
@@ -100,8 +102,17 @@ def _migrate_columns(sync_conn) -> None:
     from sqlalchemy import inspect as sa_inspect
 
     inspector = sa_inspect(sync_conn)
-    if "users" in inspector.get_table_names():
+    tables = set(inspector.get_table_names())
+    is_sqlite = sync_conn.dialect.name == "sqlite"
+    if "users" in tables:
         columns = {col["name"] for col in inspector.get_columns("users")}
         if "hide_distance" not in columns:
-            default = "0" if sync_conn.dialect.name == "sqlite" else "FALSE"
+            default = "0" if is_sqlite else "FALSE"
             sync_conn.exec_driver_sql(f"ALTER TABLE users ADD COLUMN hide_distance BOOLEAN NOT NULL DEFAULT {default}")
+    if "feedback" in tables:
+        columns = {col["name"] for col in inspector.get_columns("feedback")}
+        if "category" not in columns:
+            sync_conn.exec_driver_sql("ALTER TABLE feedback ADD COLUMN category VARCHAR(16) NOT NULL DEFAULT 'other'")
+        if "digested_at" not in columns:
+            ts_type = "TIMESTAMP" if is_sqlite else "TIMESTAMP WITH TIME ZONE"
+            sync_conn.exec_driver_sql(f"ALTER TABLE feedback ADD COLUMN digested_at {ts_type}")
