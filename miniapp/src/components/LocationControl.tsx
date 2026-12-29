@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api";
 import { CITIES } from "../cities";
 import { requestLocation } from "../location";
@@ -7,13 +7,20 @@ import type { Profile } from "../types";
 interface Props {
   hasLocation: boolean;
   compact?: boolean;
+  suggestedCity?: string | null;
   onUpdated: (profile: Profile) => void;
 }
 
-export function LocationControl({ hasLocation, compact, onUpdated }: Props) {
+export function LocationControl({ hasLocation, compact, suggestedCity, onUpdated }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [city, setCity] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const cities = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return CITIES.filter((item) => !q || item.name.toLowerCase().includes(q));
+  }, [query]);
 
   async function share() {
     setBusy(true);
@@ -29,15 +36,16 @@ export function LocationControl({ hasLocation, compact, onUpdated }: Props) {
     }
   }
 
-  async function shareCity(cityName: string) {
-    setCity(cityName);
-    const option = CITIES.find((item) => item.name === cityName);
+  async function pickCity(name: string) {
+    const option = CITIES.find((item) => item.name === name);
     if (!option) return;
     setBusy(true);
     setError(null);
     try {
       const res = await api.setLocation(option.lat, option.lon);
       onUpdated(res.profile);
+      setPickerOpen(false);
+      setQuery("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось сохранить город");
     } finally {
@@ -64,12 +72,12 @@ export function LocationControl({ hasLocation, compact, onUpdated }: Props) {
         <span className="location-dot">{hasLocation ? "📍" : "🧭"}</span>
         <div>
           <div className="location-title">
-            {hasLocation ? "Геолокация включена" : "Показывать расстояние?"}
+            {hasLocation ? "Расстояние включено" : "Показывать расстояние?"}
           </div>
           <div className="hint">
             {hasLocation
-              ? "Показываем только примерное расстояние (округлённо до км). Точный адрес не хранится и никому не виден."
-              : "Поделись геолокацией — покажем, сколько примерно километров до человека. Точный адрес не сохраняется."}
+              ? "Расстояние показываем примерное (округлённо до км). Точный адрес не хранится и никому не виден."
+              : "Два способа на выбор: 📍 «Поделиться геолокацией» — точнее, работает на телефоне; 🏙 «Выбрать город» — если геолокация недоступна (например, на компьютере), расстояние посчитаем по центрам городов. Точный адрес нигде не хранится."}
           </div>
         </div>
       </div>
@@ -80,7 +88,15 @@ export function LocationControl({ hasLocation, compact, onUpdated }: Props) {
           onClick={() => void share()}
           disabled={busy}
         >
-          {busy ? "…" : hasLocation ? "Обновить" : "📍 Поделиться геолокацией"}
+          {busy ? "…" : hasLocation ? "📍 Обновить геолокацию" : "📍 Поделиться геолокацией"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary btn-small"
+          onClick={() => setPickerOpen(true)}
+          disabled={busy}
+        >
+          🏙 Выбрать город
         </button>
         {hasLocation && (
           <button
@@ -93,26 +109,59 @@ export function LocationControl({ hasLocation, compact, onUpdated }: Props) {
           </button>
         )}
       </div>
-      <div className="location-city">
-        <select
-          aria-label="Выбрать город"
-          value={city}
-          disabled={busy}
-          onChange={(e) => void shareCity(e.target.value)}
+      {error && !pickerOpen && <div className="error-note">{error}</div>}
+
+      {pickerOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Выбор города"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busy) setPickerOpen(false);
+          }}
         >
-          <option value="">🏙 или выбери город из списка…</option>
-          {CITIES.map((item) => (
-            <option key={item.name} value={item.name}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-        <div className="hint">
-          Геолокация недоступна (например, на компьютере)? Выбери город — расстояние посчитаем
-          по центрам городов.
+          <div className="modal card city-modal">
+            <div className="eyebrow">Расстояние</div>
+            <h2 className="display modal-title">Выбери город</h2>
+            <p className="hint">
+              Посчитаем примерное расстояние по центрам городов. Точный адрес нигде не хранится.
+            </p>
+            <input
+              className="city-search"
+              placeholder="Поиск города"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <div className="city-list">
+              {cities.map((item) => (
+                <button
+                  key={item.name}
+                  type="button"
+                  className={`city-option ${suggestedCity === item.name ? "city-option-suggested" : ""}`}
+                  disabled={busy}
+                  onClick={() => void pickCity(item.name)}
+                >
+                  {item.name}
+                  {suggestedCity === item.name ? " · твой город" : ""}
+                </button>
+              ))}
+              {cities.length === 0 && (
+                <div className="hint">Город не найден — выбери ближайший крупный из списка.</div>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setPickerOpen(false)}
+              disabled={busy}
+            >
+              Отмена
+            </button>
+            {error && <div className="error-note">{error}</div>}
+          </div>
         </div>
-      </div>
-      {error && <div className="error-note">{error}</div>}
+      )}
     </div>
   );
 }

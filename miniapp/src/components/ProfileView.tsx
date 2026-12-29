@@ -78,7 +78,11 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
         </div>
       </div>
 
-      <LocationControl hasLocation={profile.has_location} onUpdated={onProfileChange} />
+      <LocationControl
+        hasLocation={profile.has_location}
+        suggestedCity={profile.city}
+        onUpdated={onProfileChange}
+      />
 
       <div className="profile-actions">
         <button type="button" className="btn btn-secondary" onClick={() => onEdit("about")}>
