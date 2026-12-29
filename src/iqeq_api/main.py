@@ -96,6 +96,17 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     app.include_router(router)
     app.include_router(telegram_router)
 
+    @app.middleware("http")
+    async def cache_headers(request: Request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path.startswith("/assets/"):
+            response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        elif path == "/" or path.endswith(".html"):
+            # index.html всегда свежий: иначе Telegram WebView может держать старую версию.
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     dist = app_settings.miniapp_dist
     if dist.is_dir() and (dist / "index.html").is_file():
         app.mount("/", StaticFiles(directory=str(dist), html=True), name="miniapp")
