@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import { CITIES } from "../cities";
 import { requestLocation } from "../location";
 import type { Profile } from "../types";
 
@@ -12,6 +13,7 @@ interface Props {
 export function LocationControl({ hasLocation, compact, onUpdated }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [city, setCity] = useState("");
 
   async function share() {
     setBusy(true);
@@ -22,6 +24,22 @@ export function LocationControl({ hasLocation, compact, onUpdated }: Props) {
       onUpdated(res.profile);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось получить геолокацию");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function shareCity(cityName: string) {
+    setCity(cityName);
+    const option = CITIES.find((item) => item.name === cityName);
+    if (!option) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.setLocation(option.lat, option.lon);
+      onUpdated(res.profile);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось сохранить город");
     } finally {
       setBusy(false);
     }
@@ -74,6 +92,25 @@ export function LocationControl({ hasLocation, compact, onUpdated }: Props) {
             Убрать
           </button>
         )}
+      </div>
+      <div className="location-city">
+        <select
+          aria-label="Выбрать город"
+          value={city}
+          disabled={busy}
+          onChange={(e) => void shareCity(e.target.value)}
+        >
+          <option value="">🏙 или выбери город из списка…</option>
+          {CITIES.map((item) => (
+            <option key={item.name} value={item.name}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+        <div className="hint">
+          Геолокация недоступна (например, на компьютере)? Выбери город — расстояние посчитаем
+          по центрам городов.
+        </div>
       </div>
       {error && <div className="error-note">{error}</div>}
     </div>

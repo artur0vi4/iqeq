@@ -634,6 +634,30 @@ a {
   min-width: 140px;
 }
 
+.location-city {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.location-city select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+}
+
+.location-city select:focus {
+  border-color: var(--pink);
+  box-shadow: 0 0 0 3px rgba(255, 46, 138, 0.18);
+}
+
 /* ---------- onboarding / levels ---------- */
 
 .level-list {

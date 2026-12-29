@@ -1,9 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// Mini App работает на Preact через compat-алиасы: бандл получается компактным,
-// а каждый модуль собирается в отдельный маленький файл (preserveModules).
-// Это важно для бесплатных туннелей вроде Tuna, которые режут ответы > ~20 КБ.
+// Mini App работает на Preact через compat-алиасы: один компактный бандл (~30 КБ)
+// вместо тяжёлого React — быстрее грузится в Telegram WebView и через туннели.
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -25,15 +24,5 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     target: "es2020",
-    rollupOptions: {
-      preserveEntrySignatures: "strict",
-      output: {
-        preserveModules: true,
-        preserveModulesRoot: "src",
-        entryFileNames: "assets/[name]-[hash].js",
-        chunkFileNames: "assets/[name]-[hash].js",
-        assetFileNames: "assets/[name]-[hash][extname]",
-      },
-    },
   },
 });
