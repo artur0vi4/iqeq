@@ -1,46 +1,57 @@
 from __future__ import annotations
 
-from aiogram import Router
+from pathlib import Path
+
+from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, FSInputFile, Message
 
 from .config import BotSettings
-from .keyboards import open_app_keyboard
+from .keyboards import main_menu_keyboard
+from .texts import ABOUT_TEXTS, FALLBACK_TEXT, HELP_TEXT, MAIN_CAPTION, NOT_CONFIGURED_HINT
 
-WELCOME_TEXT = (
-    "👋 <b>IQEQ — знакомства по уму и эмпатии</b>\n\n"
-    "Пройди короткий тест или укажи свой IQ и EQ — и мы покажем людей из твоей категории, "
-    "с которыми совпадают интересы и цели.\n\n"
-    "Нравится анкета — жми «❤️». Если симпатия взаимная, бот сразу пришлёт контакт и ледокол для старта.\n\n"
-    "📍 Поделишься геолокацией — покажем примерное расстояние до человека. Точный адрес не видит никто."
-)
-
-HELP_TEXT = (
-    "ℹ️ <b>Как это работает</b>\n\n"
-    "1. Заполняешь короткую анкету: имя, возраст, город, цель знакомства и интересы.\n"
-    "2. Указываешь IQ и EQ: проходишь тест (будет бейдж «проверено») или выбираешь сам.\n"
-    "3. Листаешь ленту людей из своей категории IQ × EQ с общими целями и интересами.\n"
-    "4. Взаимная симпатия — получаешь контакт и вопрос-ледокол.\n\n"
-    "Один бот и одно приложение — вместо десятка чатов."
-)
-
-NOT_CONFIGURED_HINT = "\n\n⚠️ Приложение пока не подключено: администратору нужно задать <code>MINIAPP_URL</code>."
-
-FALLBACK_TEXT = "🤔 Не понял сообщение. Нажми /start, чтобы открыть IQEQ."
+BANNER_PATH = Path(__file__).resolve().parent / "assets" / "welcome.png"
 
 
 def create_router(settings: BotSettings) -> Router:
     router = Router(name="iqeq")
-    keyboard = open_app_keyboard(settings.miniapp_url)
+    keyboard = main_menu_keyboard(settings.miniapp_url)
     suffix = "" if settings.miniapp_url else NOT_CONFIGURED_HINT
+    banner = FSInputFile(BANNER_PATH) if BANNER_PATH.is_file() else None
+
+    async def send_caption(message: Message, text: str) -> None:
+        if banner is not None:
+            await message.answer_photo(banner, caption=text + suffix, reply_markup=keyboard)
+        else:
+            await message.answer(text + suffix, reply_markup=keyboard)
 
     @router.message(CommandStart())
     async def handle_start(message: Message) -> None:
-        await message.answer(WELCOME_TEXT + suffix, reply_markup=keyboard)
+        await send_caption(message, MAIN_CAPTION)
 
     @router.message(Command("help"))
     async def handle_help(message: Message) -> None:
-        await message.answer(HELP_TEXT + suffix, reply_markup=keyboard)
+        await send_caption(message, HELP_TEXT)
+
+    @router.callback_query(F.data.startswith("about:"))
+    async def handle_about(callback: CallbackQuery) -> None:
+        section = (callback.data or "").removeprefix("about:")
+        text = MAIN_CAPTION if section == "main" else ABOUT_TEXTS.get(section, MAIN_CAPTION)
+        if section not in ABOUT_TEXTS:
+            text = MAIN_CAPTION
+        await callback.answer()
+        message = callback.message
+        if not isinstance(message, Message):
+            return
+        try:
+            if message.photo:
+                await message.edit_caption(caption=text + suffix, reply_markup=keyboard)
+            else:
+                await message.edit_text(text + suffix, reply_markup=keyboard)
+        except TelegramBadRequest as exc:
+            if "message is not modified" not in exc.message:
+                raise
 
     @router.message()
     async def handle_other(message: Message) -> None:

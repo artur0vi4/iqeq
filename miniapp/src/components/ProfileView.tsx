@@ -1,6 +1,8 @@
+import { useState } from "react";
 import type { Meta, Profile } from "../types";
 import { Avatar, LevelBadge } from "../ui";
 import { FeedbackButton } from "./FeedbackButton";
+import { AboutContent } from "./Intro";
 import { LocationControl } from "./LocationControl";
 
 interface Props {
@@ -11,6 +13,8 @@ interface Props {
 }
 
 export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
+  const [aboutOpen, setAboutOpen] = useState(false);
+
   return (
     <div className="screen">
       <div className="feed-header">
@@ -93,8 +97,34 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
         <button type="button" className="btn btn-secondary" onClick={() => onEdit("levels")}>
           IQ и EQ
         </button>
+        <button type="button" className="btn btn-secondary" onClick={() => setAboutOpen(true)}>
+          ℹ️ Что такое IQEQ
+        </button>
         <FeedbackButton />
       </div>
+
+      {aboutOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="О приложении IQEQ"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAboutOpen(false);
+          }}
+        >
+          <div className="modal card city-modal about-modal">
+            <div className="eyebrow">О приложении</div>
+            <h2 className="display modal-title">IQ&amp;EQ</h2>
+            <div className="about-scroll">
+              <AboutContent />
+            </div>
+            <button type="button" className="btn btn-primary" onClick={() => setAboutOpen(false)}>
+              Понятно
+            </button>
+          </div>
+        </div>
+      )}
 
       <p className="fineprint">
         Точный адрес не хранится и никому не показывается. Видно только примерное расстояние,

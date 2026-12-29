@@ -11,11 +11,18 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.base import BaseSession
 from aiogram.enums import ParseMode
-from aiogram.methods import SendMessage, TelegramMethod
-from aiogram.types import Chat, Message, MessageEntity, Update, User
+from aiogram.methods import (
+    AnswerCallbackQuery,
+    EditMessageText,
+    SendMessage,
+    SendPhoto,
+    TelegramMethod,
+)
+from aiogram.types import CallbackQuery, Chat, Message, MessageEntity, Update, User
 
 from iqeq_bot.__main__ import build_dispatcher
 from iqeq_bot.config import BotSettings
+from iqeq_bot.handlers import BANNER_PATH
 
 BOT_TOKEN = "123456789:" + "A" * 35
 USER = User(id=42, is_bot=False, first_name="Test")
@@ -29,8 +36,10 @@ class FakeSession(BaseSession):
 
     async def make_request(self, bot: Bot, method: TelegramMethod[Any], timeout: int | None = None) -> Any:
         self.calls.append(method)
-        if isinstance(method, SendMessage):
-            return Message(message_id=10, date=datetime.now(tz=UTC), chat=CHAT, from_user=USER, text=method.text)
+        if isinstance(method, AnswerCallbackQuery):
+            return True
+        if isinstance(method, (SendMessage, SendPhoto, EditMessageText)):
+            return Message(message_id=10, date=datetime.now(tz=UTC), chat=CHAT, from_user=USER, text="x")
         raise AssertionError(f"Неожиданный вызов API: {method!r}")
 
     async def stream_content(self, *args: Any, **kwargs: Any) -> AsyncGenerator[bytes, None]:  # pragma: no cover
@@ -60,19 +69,30 @@ class Harness:
         )
         await self.dp.feed_update(self.bot, Update(update_id=next(self.update_ids), message=message))
 
+    async def click(self, data: str) -> None:
+        callback = CallbackQuery(
+            id="cb-1",
+            from_user=USER,
+            chat_instance="ci",
+            data=data,
+            message=Message(message_id=10, date=datetime.now(tz=UTC), chat=CHAT, from_user=USER, text="IQEQ"),
+        )
+        await self.dp.feed_update(self.bot, Update(update_id=next(self.update_ids), callback_query=callback))
+
     @property
     def last(self) -> TelegramMethod[Any]:
         assert self.session.calls, "Telegram API не вызывался"
         return self.session.calls[-1]
 
 
+def callback_buttons(markup: Any) -> list[str]:
+    assert markup is not None
+    return [button.callback_data for row in markup.inline_keyboard for button in row if button.callback_data]
+
+
 async def make_harness(settings: BotSettings) -> AsyncGenerator[Harness, None]:
     session = FakeSession()
-    bot = Bot(
-        token=BOT_TOKEN,
-        session=session,
-        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-    )
+    bot = Bot(token=BOT_TOKEN, session=session, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = build_dispatcher(settings)
     yield Harness(session=session, dp=dp, bot=bot)
     await bot.session.close()
@@ -80,11 +100,7 @@ async def make_harness(settings: BotSettings) -> AsyncGenerator[Harness, None]:
 
 @pytest.fixture
 def settings() -> BotSettings:
-    return BotSettings(
-        bot_token=BOT_TOKEN,
-        miniapp_url="https://iqeq.example/app",
-        _env_file=None,
-    )
+    return BotSettings(bot_token=BOT_TOKEN, miniapp_url="https://iqeq.example/app", _env_file=None)
 
 
 @pytest.fixture
@@ -93,31 +109,60 @@ async def harness(settings: BotSettings) -> AsyncGenerator[Harness, None]:
         yield item
 
 
-async def test_start_opens_miniapp_with_webapp_button(harness: Harness) -> None:
+async def test_banner_asset_exists() -> None:
+    assert BANNER_PATH.is_file()
+
+
+async def test_start_sends_branded_photo_with_webapp_and_about_buttons(harness: Harness) -> None:
     await harness.send_text("/start")
 
     call = harness.last
-    assert isinstance(call, SendMessage)
-    assert "IQEQ" in (call.text or "")
-    assert "геолокацией" in (call.text or "")
+    assert isinstance(call, SendPhoto)
+    assert "IQ&amp;EQ" in (call.caption or "")
+    assert "Как это работает" in (call.caption or "")
     assert call.reply_markup is not None
-    button = call.reply_markup.inline_keyboard[0][0]
-    assert button.web_app is not None
-    assert button.web_app.url == "https://iqeq.example/app"
+    flat = [button for row in call.reply_markup.inline_keyboard for button in row]
+    web_buttons = [button for button in flat if button.web_app]
+    assert len(web_buttons) == 1
+    assert web_buttons[0].web_app.url == "https://iqeq.example/app"
+    assert callback_buttons(call.reply_markup) == ["about:how", "about:who", "about:why", "about:privacy"]
 
 
-async def test_help_and_fallback_show_button(harness: Harness) -> None:
+async def test_help_sends_guide(harness: Harness) -> None:
     await harness.send_text("/help")
-    help_call = harness.last
-    assert isinstance(help_call, SendMessage)
-    assert "Как это работает" in (help_call.text or "")
-    assert help_call.reply_markup is not None
 
+    call = harness.last
+    assert isinstance(call, SendPhoto)
+    assert "как всё устроено" in (call.caption or "")
+
+
+@pytest.mark.parametrize(
+    ("section", "needle"),
+    [
+        ("how", "Как это работает"),
+        ("who", "Кому подходит"),
+        ("why", "Зачем IQ и EQ"),
+        ("privacy", "Приватность"),
+    ],
+)
+async def test_about_buttons_switch_text(harness: Harness, section: str, needle: str) -> None:
+    await harness.click(f"about:{section}")
+
+    answer = harness.session.calls[-2]
+    assert isinstance(answer, AnswerCallbackQuery)
+    call = harness.last
+    assert isinstance(call, EditMessageText)
+    assert needle in (call.text or "")
+    assert callback_buttons(call.reply_markup) == ["about:how", "about:who", "about:why", "about:privacy"]
+
+
+async def test_unknown_text_gets_hint(harness: Harness) -> None:
     await harness.send_text("привет")
-    fallback = harness.last
-    assert isinstance(fallback, SendMessage)
-    assert "Не понял сообщение" in (fallback.text or "")
-    assert fallback.reply_markup is not None
+
+    call = harness.last
+    assert isinstance(call, SendMessage)
+    assert "Не понял сообщение" in (call.text or "")
+    assert call.reply_markup is not None
 
 
 async def test_without_miniapp_url_bot_explains_setup() -> None:
@@ -125,6 +170,7 @@ async def test_without_miniapp_url_bot_explains_setup() -> None:
     async for harness in make_harness(settings):
         await harness.send_text("/start")
         call = harness.last
-        assert isinstance(call, SendMessage)
-        assert "MINIAPP_URL" in (call.text or "")
-        assert call.reply_markup is None
+        assert isinstance(call, SendPhoto)
+        assert "MINIAPP_URL" in (call.caption or "")
+        flat = [button for row in call.reply_markup.inline_keyboard for button in row]
+        assert not any(button.web_app for button in flat)

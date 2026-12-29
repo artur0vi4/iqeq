@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Feed } from "./components/Feed";
+import { IntroScreen } from "./components/Intro";
 import { Matches } from "./components/Matches";
 import { Onboarding } from "./components/Onboarding";
 import { ProfileView } from "./components/ProfileView";
@@ -18,6 +19,7 @@ export default function App() {
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [tab, setTab] = useState<Tab>("feed");
   const [mode, setMode] = useState<Mode>({ kind: "app" });
+  const [showIntro, setShowIntro] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -31,6 +33,8 @@ export default function App() {
         if (meRes.profile && meRes.profile.profile_complete) {
           setMode({ kind: "app" });
         } else {
+          // Первый вход — сначала рассказываем, что это за приложение; если анкета уже начата — продолжаем.
+          setShowIntro(meRes.profile === null);
           setMode({ kind: "onboarding", step: "about" });
         }
       } catch (e) {
@@ -66,6 +70,10 @@ export default function App() {
         </div>
       </div>
     );
+  }
+
+  if (showIntro) {
+    return <IntroScreen onStart={() => setShowIntro(false)} />;
   }
 
   if (mode.kind === "onboarding" || !profile || !profile.profile_complete) {
