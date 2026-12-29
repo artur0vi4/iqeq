@@ -1,17 +1,20 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, FSInputFile, Message
+from aiogram.types import CallbackQuery, ChatMemberUpdated, FSInputFile, Message
 
 from .config import BotSettings
 from .keyboards import main_menu_keyboard
 from .texts import ABOUT_TEXTS, FALLBACK_TEXT, HELP_TEXT, MAIN_CAPTION, NOT_CONFIGURED_HINT
 
+logger = logging.getLogger(__name__)
 BANNER_PATH = Path(__file__).resolve().parent / "assets" / "welcome.png"
+CHANNEL_ID_FILE = Path(".tools") / "channel_id.txt"
 
 
 def create_router(settings: BotSettings) -> Router:
@@ -52,6 +55,23 @@ def create_router(settings: BotSettings) -> Router:
         except TelegramBadRequest as exc:
             if "message is not modified" not in exc.message:
                 raise
+
+    @router.my_chat_member()
+    async def handle_my_chat_member(event: ChatMemberUpdated) -> None:
+        """Когда бота добавляют в канал — запоминаем id канала, чтобы можно было публиковать анонсы."""
+        chat = event.chat
+        if chat.type != "channel":
+            return
+        status = event.new_chat_member.status
+        logger.info("Бот в канале %s (%s): статус %s", chat.title, chat.id, status)
+        try:
+            CHANNEL_ID_FILE.parent.mkdir(exist_ok=True)
+            CHANNEL_ID_FILE.write_text(
+                f"{chat.id}\n{chat.title or ''}\n{status}\n",
+                encoding="utf-8",
+            )
+        except OSError:
+            logger.exception("Не удалось сохранить id канала")
 
     @router.message()
     async def handle_other(message: Message) -> None:
