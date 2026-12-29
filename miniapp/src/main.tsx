@@ -1,43 +1,25 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import {
+  applyTelegramTheme,
+  getInitData,
+  getThemeParams,
+  telegramLaunch,
+  tgPostEvent,
+} from "./telegram";
 import "./styles.css";
 
 const TELEGRAM_SDK_URL = "https://telegram.org/js/telegram-web-app.js";
-
-/**
- * Скрипт Telegram SDK грузим неблокирующе: если telegram.org недоступен или тормозит,
- * приложение всё равно отрисуется через timeout, а не зависнет на белом экране.
- */
-function loadTelegramSdk(timeoutMs = 4000): Promise<void> {
-  return new Promise((resolve) => {
-    if (window.Telegram?.WebApp) {
-      resolve();
-      return;
-    }
-    let finished = false;
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      resolve();
-    };
-    const script = document.createElement("script");
-    script.src = TELEGRAM_SDK_URL;
-    script.async = true;
-    script.onload = finish;
-    script.onerror = finish;
-    document.head.appendChild(script);
-    window.setTimeout(finish, timeoutMs);
-  });
-}
 
 function report(event: string, extra: Record<string, unknown> = {}): void {
   try {
     const body = JSON.stringify({
       event,
       ua: navigator.userAgent,
+      platform: telegramLaunch.platform,
       hasTelegram: Boolean(window.Telegram?.WebApp),
-      initDataLength: window.Telegram?.WebApp?.initData?.length ?? 0,
+      initDataLength: getInitData().length,
       ...extra,
     });
     void fetch("/api/client-log", {
@@ -53,16 +35,52 @@ function report(event: string, extra: Record<string, unknown> = {}): void {
 
 function setupTelegram(): void {
   const webApp = window.Telegram?.WebApp;
-  if (!webApp) return;
-  try {
-    webApp.ready();
-    webApp.expand();
-    const bg = webApp.themeParams?.bg_color ?? "#141014";
-    webApp.setHeaderColor?.(bg);
-    webApp.setBackgroundColor?.(bg);
-  } catch {
-    // старые версии клиента могут не поддерживать часть методов
+  if (webApp) {
+    try {
+      webApp.ready();
+      webApp.expand();
+      const bg = getThemeParams().bg_color ?? "#141014";
+      webApp.setHeaderColor?.(bg);
+      webApp.setBackgroundColor?.(bg);
+    } catch {
+      // старые версии клиента могут не поддерживать часть методов
+    }
+  } else {
+    // Без SDK говорим нативному клиенту напрямую, что приложение готово.
+    tgPostEvent("web_app_ready");
+    tgPostEvent("web_app_expand");
   }
+  applyTelegramTheme();
+}
+
+/** Официальный SDK грузим в фоне (нужен для LocationManager и др.) — приложение его не ждёт. */
+function loadTelegramSdk(timeoutMs = 6000): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (window.Telegram?.WebApp?.initData) {
+      resolve(true);
+      return;
+    }
+    let finished = false;
+    const finish = (ok: boolean) => {
+      if (finished) return;
+      finished = true;
+      resolve(ok);
+    };
+    const script = document.createElement("script");
+    script.src = TELEGRAM_SDK_URL;
+    script.async = true;
+    script.onload = () => finish(true);
+    script.onerror = () => finish(false);
+    document.head.appendChild(script);
+    window.setTimeout(() => finish(Boolean(window.Telegram?.WebApp)), timeoutMs);
+  });
+}
+
+async function enhanceWithSdk(): Promise<void> {
+  const loaded = await loadTelegramSdk();
+  if (!loaded) return;
+  setupTelegram();
+  report("sdk_loaded");
 }
 
 window.addEventListener("error", (event) => {
@@ -76,8 +94,7 @@ window.addEventListener("unhandledrejection", (event) => {
   report("unhandledrejection", { message: String(event.reason).slice(0, 300) });
 });
 
-async function bootstrap(): Promise<void> {
-  await loadTelegramSdk();
+function bootstrap(): void {
   setupTelegram();
   report("boot");
   createRoot(document.getElementById("root")!).render(
@@ -85,6 +102,7 @@ async function bootstrap(): Promise<void> {
       <App />
     </StrictMode>,
   );
+  void enhanceWithSdk();
 }
 
-void bootstrap();
+bootstrap();

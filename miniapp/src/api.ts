@@ -1,3 +1,4 @@
+import { getInitData } from "./telegram";
 import type {
   DecisionResult,
   Gender,
@@ -24,8 +25,8 @@ async function request<T>(
   path: string,
   options: { method?: string; body?: unknown } = {},
 ): Promise<T> {
-  // initData читаем в момент запроса: Telegram SDK грузится после старта бандла.
-  const initData = window.Telegram?.WebApp?.initData ?? "";
+  // initData: из SDK, если он загрузился, иначе из hash URL запуска Telegram.
+  const initData = getInitData();
   // Локальная разработка в обычном браузере: работает только при DEV_AUTH=true на бэкенде.
   const devUser = import.meta.env.DEV && !initData ? "990001:Tester:test_user" : null;
   const headers: Record<string, string> = {};
