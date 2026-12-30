@@ -168,7 +168,17 @@ Mini App в dev-режиме ходит с заголовком `X-Dev-User: 990
 
 ## Деплой
 
-### Бесплатно: Render + Supabase (рекомендуется)
+### Текущий прод: serverless, без своего сервера (бесплатно)
+
+- **Mini App**: GitHub Pages — https://artur0vi4.github.io/iqeq/app/ (сборка в `docs/app/`).
+- **API + вебхук бота**: Supabase Edge Function `supabase/functions/iqeq/index.ts`
+  (`https://<ref>.supabase.co/functions/v1/iqeq/api/*` и `/telegram/webhook`), база — Supabase Postgres,
+  фото — в таблице `photos` (base64) с отдачей по подписанной ссылке.
+- Секреты функции: `BOT_TOKEN`, `ADMIN_ID`, `MINIAPP_URL`. Деплой: `supabase functions deploy iqeq`.
+- Сборка Mini App под Pages: `VITE_API_BASE=<URL функции> VITE_BASE=/iqeq/app/ npm run build` → `docs/app/`.
+- Локальный вариант (FastAPI + SQLite + polling-бот) остаётся для разработки.
+
+### Резерв: Render + Supabase
 
 Один бесплатный Web Service на Render (Docker) раздаёт API + Mini App и принимает вебхук бота;
 бесплатная Postgres — Supabase (Session pooler; Neon из РФ отдаёт Access Blocked).

@@ -32,18 +32,51 @@ cd miniapp; npm run build            # dist/ — его раздаёт iqeq-api;
 .\.venv\Scripts\iqeq-bot.exe         # long polling, отдельный процесс
 ```
 
-## Текущий деплой (без сервера, бесплатно)
+## Текущий прод: serverless (ПК НЕ нужен, бесплатно)
 
-- Mini App + API крутятся на ПК пользователя (`iqeq-api.exe`, порт 8000, SQLite `iqeq.db`).
-- Наружу — **CloudPub**: `.tools\clo\clo.exe -v publish http 8000` → адрес вида
-  `https://<random>.cloudpub.ru` (пишется в `.tools/tunnel_url.txt`). Аккаунт CloudPub залогинен (`clo login`
-  сохранён в конфиге). При перезапуске `publish` поддомен МЕНЯЕТСЯ — тогда обнови `MINIAPP_URL` в `.env`,
-  перезапусти API и бота, и переставь меню-кнопку через Bot API `setChatMenuButton` (`type: web_app`).
-- PID/логи процессов: `.tools\api.pid`, `.tools\bot.pid`, `.tools\clo.pid`, `*.out.log`, `*.err.log`.
-- Бот `@iqeqmarkbot`, его id `8525835073`, Telegram id автора `255372620` (`ADMIN_ID` в `.env`: туда
-  приходят «Предложить идею»). Токен только в `.env` (gitignored). Старый репо `iqeqmarkbot` — приватный.
-- Пользователь не любит ручные шаги: если можно сделать самому через `.tools\gh\bin\gh.exe` (gh залогинен)
-  или встроенный браузер OpenCode — делай; для его обычного Chrome/телефона давай короткие шаги.
+- **Mini App (статика)**: GitHub Pages — **https://artur0vi4.github.io/iqeq/app/** (исходник в `docs/app/`,
+  лендинг в `docs/index.html`, репозиторий `artur0vi4/iqeq` публичный).
+- **API + вебхук бота**: Supabase Edge Function `iqeq` (Deno/TypeScript, `supabase/functions/iqeq/index.ts`):
+  **https://alaqkjslybcwxkiovycs.supabase.co/functions/v1/iqeq** (`/api/*`, `/telegram/webhook`).
+  Проект Supabase: ref `alaqkjslybcwxkiovycs` (eu-west-1), таблицы `users/decisions/photos/feedback`
+  (RLS включён, доступ только через service_role из функции). Фото лежат в `photos.data_b64` (base64),
+  отдаются по подписанной ссылке `/api/photos/{id}?s=...`; Storage не используется.
+- **Секреты функции** (заданы): `BOT_TOKEN`, `ADMIN_ID=255372620`, `MINIAPP_URL=https://artur0vi4.github.io/iqeq/app/`.
+  `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` Edge Runtime даёт сам. PAT для CLI/Management API — в
+  `.tools\supabase_pat.txt` (не в git!), там же ключи `.tools\sbkey_*.txt`, пароль БД `.tools\supabase_url.txt`.
+- **Telegram**: webhook бота = `https://alaqkjslybcwxkiovycs.supabase.co/functions/v1/iqeq/telegram/webhook`
+  (secret_token = sha256(BOT_TOKEN)[:48]); меню-кнопка = Pages app URL. Локальный `iqeq-bot.exe` (polling)
+  и `iqeq-api.exe`/CloudPub остановлены — если запустить polling при активном вебхуке будет 409 Conflict.
+
+### Деплой изменений
+
+```powershell
+# 1) Edge Function
+$env:SUPABASE_ACCESS_TOKEN = (Get-Content .tools\supabase_pat.txt -Raw).Trim()
+npx --yes supabase@latest functions deploy iqeq --project-ref alaqkjslybcwxkiovycs --no-verify-jwt --yes
+# секреты (если менялись):
+npx --yes supabase@latest secrets set --yes --project-ref alaqkjslybcwxkiovycs BOT_TOKEN=... ADMIN_ID=255372620 MINIAPP_URL=https://artur0vi4.github.io/iqeq/app/
+
+# 2) Mini App на GitHub Pages
+cd miniapp
+$env:VITE_API_BASE='https://alaqkjslybcwxkiovycs.supabase.co/functions/v1/iqeq'
+$env:VITE_BASE='/iqeq/app/'
+npm run build
+cd ..; Remove-Item docs\app -Recurse -Force -EA SilentlyContinue; Copy-Item miniapp\dist docs\app -Recurse -Force
+git add -A; git commit -m "..."; git push   # GitHub Pages сам пересоберёт (1–2 мин)
+cd miniapp; Remove-Item Env:VITE_API_BASE, Env:VITE_BASE; npm run build   # вернуть дефолтный dist для локального FastAPI
+```
+
+Управление проектом Supabase (SQL, секреты, функции) — через Management API `https://api.supabase.com/v1/projects/<ref>/...`
+с Bearer PAT. Важно: с сети пользователя POST-запросы на `*.supabase.co/rest/v1` и большие ответы (фото >~22 КБ)
+могут обрываться/тормозиться (DPI), поэтому миграцию данных делали SQL-ем через Management API, а API-вызовы
+из Mini App — обычные JSON-запросы. Локальный FastAPI (`src/iqeq_api`, SQLite `iqeq.db`, `.env`) остался как
+dev/fallback: `iqeq-api.exe` + `iqeq-bot.exe`, сборка без VITE-переменных. Данные из SQLite мигрированы в Supabase.
+
+- Бот `@iqeqmarkbot`, id `8525835073`, автор `255372620` (`ADMIN_ID`). Токен только в `.env` (gitignored).
+- Старый репо `iqeqmarkbot` — приватный. `gh` CLI залогинен: `.tools\gh\bin\gh.exe`.
+- Пользователь не любит ручные шаги: делай сам через CLI/Management API/встроенный браузер; для капч и
+  его Telegram-аккаунта — короткие шаги. После изменений озвучивай ответ через `speak.ps1`.
 
 ## Грабли (проверено на практике)
 
