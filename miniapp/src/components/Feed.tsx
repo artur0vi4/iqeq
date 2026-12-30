@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { PhotoImg } from "../photo";
 import type { MatchCard, Meta, PersonCard } from "../types";
 import { Avatar, LevelBadge, Loader, formatDistance } from "../ui";
 
@@ -127,7 +128,7 @@ function PersonCardView({
     <article className="card person-card">
       {card.photo_url && (
         <div className="person-photo">
-          <img src={card.photo_url} alt={`Фото: ${card.display_name}`} loading="lazy" />
+          <PhotoImg src={card.photo_url} alt={`Фото: ${card.display_name}`} loading="lazy" />
         </div>
       )}
       <div className="person-top">

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PhotoImg } from "../photo";
 import { shareUrl } from "../share";
 import type { Meta, Profile } from "../types";
 import { Avatar, LevelBadge } from "../ui";
@@ -33,7 +34,7 @@ export function ProfileView({ profile, meta, onEdit, onProfileChange }: Props) {
       <div className="card profile-card">
         <div className="person-top">
           {profile.photos[0] ? (
-            <img
+            <PhotoImg
               className="avatar-photo"
               src={profile.photos[0].url}
               alt="Твоё фото"

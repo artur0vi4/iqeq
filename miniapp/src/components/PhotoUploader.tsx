@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { api } from "../api";
 import { compressImage } from "../image";
+import { PhotoImg } from "../photo";
 import type { Photo, Profile } from "../types";
 
 interface Props {
@@ -60,7 +61,7 @@ export function PhotoUploader({ photos, onUpdated }: Props) {
       <div className="photo-grid">
         {photos.map((photo, index) => (
           <div key={photo.id} className="photo-thumb">
-            <img src={photo.url} alt={`Фото ${index + 1}`} loading="lazy" />
+            <PhotoImg src={photo.url} alt={`Фото ${index + 1}`} loading="lazy" />
             {index === 0 && <span className="photo-main">главное</span>}
             <button
               type="button"

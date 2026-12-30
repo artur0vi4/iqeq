@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { PhotoImg } from "../photo";
 import type { MatchCard, Meta } from "../types";
 import { Avatar, LevelBadge, Loader, formatDistance } from "../ui";
 
@@ -55,7 +56,7 @@ export function Matches({ meta }: { meta: Meta }) {
               <article key={match.id} className="card match-card">
                 <div className="person-top">
                   {match.photo_url ? (
-                    <img
+                    <PhotoImg
                       className="avatar-photo"
                       src={match.photo_url}
                       alt={`Фото: ${match.display_name}`}

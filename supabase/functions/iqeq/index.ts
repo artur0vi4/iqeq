@@ -96,9 +96,12 @@ async function photoSignature(photoId: number): Promise<string> {
 
 function apiBase(req: Request): string {
   const u = new URL(req.url);
+  const marker = "/iqeq";
+  const idx = u.pathname.indexOf(marker);
+  const prefix = idx >= 0 ? u.pathname.slice(0, idx + marker.length) : "/.netlify/functions/iqeq";
   const isLocal = u.hostname === "localhost" || u.hostname === "127.0.0.1";
   const origin = u.protocol === "http:" && !isLocal ? `https://${u.host}` : u.origin;
-  return `${origin}/functions/v1/iqeq`;
+  return `${origin}${prefix}`;
 }
 
 async function photoUrl(req: Request, photoId: number): Promise<string> {
@@ -161,7 +164,12 @@ async function authUser(req: Request): Promise<TgUser | null> {
   try {
     return await validateInitData(initData);
   } catch (e) {
-    if (e instanceof AuthError) return null;
+    if (e instanceof AuthError) {
+      await logDebug(
+        `auth failed: ${e.message} | len=${initData.length} | init=${initData.slice(0, 200)} | ua=${(req.headers.get("user-agent") ?? "").slice(0, 120)}`,
+      );
+      return null;
+    }
     throw e;
   }
 }
@@ -335,6 +343,15 @@ function mainKeyboard(): any {
   return { inline_keyboard: rows };
 }
 
+async function logDebug(msg: string): Promise<void> {
+  try {
+    const db = dbClient();
+    await db.from("debug_log").insert({ msg: msg.slice(0, 2000) });
+  } catch (e) {
+    console.error("logDebug failed", e);
+  }
+}
+
 async function tgCall(method: string, payload: Record<string, unknown>): Promise<any> {
   try {
     const res = await fetch(`${TG_API}/${method}`, {
@@ -358,9 +375,16 @@ async function sendWelcome(chatId: number, caption: string): Promise<void> {
     form.append("reply_markup", JSON.stringify(mainKeyboard()));
     form.append("photo", new Blob([decodeBase64(WELCOME_B64)], { type: "image/png" }), "welcome.png");
     const res = await fetch(`${TG_API}/sendPhoto`, { method: "POST", body: form });
-    if (!res.ok) console.error("sendPhoto failed", res.status, await res.text());
+    if (!res.ok) {
+      const body = await res.text();
+      console.error("sendPhoto failed", res.status, body);
+      await logDebug(`sendPhoto failed chat=${chatId} status=${res.status} body=${body}`);
+    } else {
+      await logDebug(`sendPhoto ok chat=${chatId}`);
+    }
   } catch (e) {
     console.error("sendWelcome error", e);
+    await logDebug(`sendWelcome error chat=${chatId} ${String(e)}`);
   }
 }
 
@@ -398,6 +422,7 @@ async function handleTelegramUpdate(update: any): Promise<void> {
   if (!msg || !msg.chat) return;
   const chatId = msg.chat.id;
   const text = String(msg.text ?? "").trim();
+  await logDebug(`message chat=${chatId} text=${text.slice(0, 100)}`);
   if (text === "/start" || text.startsWith("/start ")) {
     await sendWelcome(chatId, MAIN_CAPTION);
   } else if (text === "/help" || text.startsWith("/help ")) {
@@ -774,6 +799,12 @@ async function handleApi(req: Request, path: string, url: URL, db: any): Promise
     });
   }
   if (method === "POST" && path === "/api/client-log") {
+    try {
+      const raw = await req.text();
+      await logDebug(`client-log ${raw.slice(0, 600)}`);
+    } catch {
+      // лог — не повод ломать ответ
+    }
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
   if (method === "GET" && path.startsWith("/api/photos/")) {
@@ -1115,6 +1146,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         await handleTelegramUpdate(update);
       } catch (e) {
         console.error("telegram update error", e);
+        await logDebug(`update error ${String(e)}`);
       }
       return json({ ok: true });
     }
