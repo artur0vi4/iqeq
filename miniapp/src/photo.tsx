@@ -21,12 +21,18 @@ async function loadChunked(url: string): Promise<string> {
   const rest = await Promise.all(
     Array.from({ length: count - 1 }, async (_, i) => {
       const offset = (i + 1) * CHUNK;
+      const expected = Math.min(CHUNK, total - offset);
       const res = await fetchWithRetry(`${url}${sep}offset=${offset}&limit=${CHUNK}`);
       if (!res.ok) throw new Error(`photo ${res.status}`);
-      return res.arrayBuffer();
+      const buf = await res.arrayBuffer();
+      // сеть может обрезать ответ — короткий кусок считаем ошибкой, чтобы перезагрузить фото
+      if (buf.byteLength !== expected) throw new Error(`photo chunk ${i + 1} short`);
+      return buf;
     }),
   );
   parts.push(...rest);
+  const size = parts.reduce((sum, part) => sum + part.byteLength, 0);
+  if (size !== total) throw new Error("photo size mismatch");
   return URL.createObjectURL(new Blob(parts, { type }));
 }
 
@@ -34,7 +40,18 @@ export function loadPhoto(url: string): Promise<string> {
   if (!url.includes("/api/photos/")) return Promise.resolve(url);
   let pending = cache.get(url);
   if (!pending) {
-    pending = loadChunked(url).catch((e) => {
+    pending = (async () => {
+      let lastError: unknown = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          return await loadChunked(url);
+        } catch (error) {
+          lastError = error;
+          await new Promise((resolve) => window.setTimeout(resolve, 400 * (attempt + 1)));
+        }
+      }
+      throw lastError instanceof Error ? lastError : new Error("photo failed");
+    })().catch((e) => {
       cache.delete(url);
       throw e;
     });
