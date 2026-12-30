@@ -171,13 +171,13 @@ Mini App в dev-режиме ходит с заголовком `X-Dev-User: 990
 ### Текущий прод: serverless, без своего сервера (бесплатно)
 
 - **Mini App**: GitHub Pages — https://artur0vi4.github.io/iqeq/app/ (сборка в `docs/app/`).
-- **API + вебхук бота**: Netlify Function `netlify/functions/iqeq.ts` —
-  `https://iqeq-api.netlify.app/.netlify/functions/iqeq` (`/api/*`, `/telegram/webhook`); данные — Supabase Postgres.
-- Фото отдаются кусками по 15 КБ и загружаются кусками по 12 КБ (крупные ответы с зарубежных хостингов в РФ режутся).
-- Env-переменные Netlify: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BOT_TOKEN`, `ADMIN_ID`, `MINIAPP_URL`.
-- Деплой функции: `npx netlify-cli deploy --prod --dir=netlify/public --functions=netlify/functions --site=<id> --no-build`.
-- Сборка Mini App под Pages: `VITE_API_BASE=https://iqeq-api.netlify.app/.netlify/functions/iqeq VITE_BASE=/iqeq/app/ npm run build` → `docs/app/`.
-- Резервный вариант: Supabase Edge Function `supabase/functions/iqeq/index.ts`; локальный FastAPI + SQLite + polling-бот — для разработки.
+- **API + вебхук бота**: Vercel Edge Function `vercel/api/iqeq.ts` — https://iqeq-api.vercel.app (`/api/*`,
+  вебхук `/api/telegram/webhook`; rewrite в `vercel/vercel.json`). Данные — Supabase Postgres.
+- Фото отдаются кусками по 15 КБ и загружаются кусками по 12 КБ (крупные ответы с зарубежных хостингов из РФ режутся).
+- Env-переменные Vercel: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BOT_TOKEN`, `ADMIN_ID`, `MINIAPP_URL`.
+- Деплой функции: `cd vercel; npx vercel deploy --prod --yes`. Сборка Mini App: `VITE_API_BASE=https://iqeq-api.vercel.app VITE_BASE=/iqeq/app/ npm run build` → `docs/app/`.
+- Резерв: Netlify Function `netlify/functions/iqeq.ts`, Supabase Edge Function `supabase/functions/iqeq/index.ts`,
+  локальный FastAPI + SQLite + polling-бот для разработки.
 
 ### Резерв: Render + Supabase
 

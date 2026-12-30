@@ -36,39 +36,40 @@ cd miniapp; npm run build            # dist/ — его раздаёт iqeq-api;
 
 - **Mini App (статика)**: GitHub Pages — **https://artur0vi4.github.io/iqeq/app/** (исходник в `docs/app/`,
   лендинг в `docs/index.html`, репозиторий `artur0vi4/iqeq` публичный).
-- **API + вебхук бота**: Netlify Function `iqeq` (Node/TS, `netlify/functions/iqeq.ts`):
-  **https://iqeq-api.netlify.app/.netlify/functions/iqeq** (`/api/*`, `/telegram/webhook`).
-  Сайт Netlify `iqeq-api` (id в `.tools/netlify_site.json`, аккаунт `.tools/netlify_account.json`, PAT —
-  `.tools/netlify_pat.txt`, не в git!). Env-переменные сайта: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+- **API + вебхук бота**: Vercel Edge Function — **https://iqeq-api.vercel.app** (`vercel/api/iqeq.ts`,
+  rewrite в `vercel/vercel.json`: `/api/:path*` → `/api/iqeq`). Клиент ходит на `${API_BASE}/api/...`
+  (`VITE_API_BASE=https://iqeq-api.vercel.app`), вебхук — `https://iqeq-api.vercel.app/api/telegram/webhook`
+  (secret_token = sha256(BOT_TOKEN)[:48]).
+  Проект Vercel `iqeq-api` (команда `iqeq`, id в `.tools/vercel_project.json`); CLI залогинен
+  (`npx vercel@latest deploy --prod --yes` из папки `vercel/`; токен в `%APPDATA%\com.vercel.cli\Data\auth.json`).
+  Env-переменные проекта (production/preview/development): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
   `BOT_TOKEN`, `ADMIN_ID=255372620`, `MINIAPP_URL`.
+- **Почему Vercel**: из РФ `*.supabase.co` и `*.netlify.app` режут/тормозят ответы и запросы крупнее ~20 КБ,
+  а `*.vercel.app` с сети пользователя летает (проверено: 15 КБ кусок фото за 0.3с, /api/me ~0.6с).
+  Netlify (`netlify/functions/iqeq.ts`, `iqeq-api.netlify.app`) и Supabase Edge (`supabase/functions/iqeq/index.ts`)
+  — резервные копии той же логики; при правках логики синхронизируй `vercel/api/iqeq.ts` с netlify-версией.
 - **База**: Supabase Postgres (ref `alaqkjslybcwxkiovycs`, eu-west-1), таблицы `users/decisions/photos/feedback/
-  photo_chunks/debug_log` (RLS включён, доступ только через service_role из функции). Функция ходит в PostgREST
-  своим мини-клиентом (без npm-зависимостей, `dbClient()`), ключи — `.tools/sbkey_*.txt`, PAT Supabase —
-  `.tools/supabase_pat.txt`, SQL — через Management API `https://api.supabase.com/v1/projects/<ref>/database/query`.
-- **Фото**: в `photos.data_b64` (base64), отдаются по подписанной ссылке `/api/photos/{id}?s=hmac(...)[:24]`.
-  **Важно (DPI в РФ):** крупные ответы/запросы (>~20 КБ) к supabase.co/netlify.app режутся/тормозят, поэтому:
-  выдача фото — кусками по 15 КБ (`?offset=&limit=15000`, заголовок `x-photo-size`), клиент (`miniapp/src/photo.tsx`)
-  склеивает в Blob; загрузка фото — кусками по 12 КБ base64 (`POST /api/me/photos/chunk` → `/api/me/photos/finalize`,
-  таблица `photo_chunks`); `fetchWithRetry` в `miniapp/src/api.ts` (таймаут 15с, 3 попытки).
-  JSON-ответы держим небольшими (<~15 КБ).
-- **Telegram**: webhook бота = `https://iqeq-api.netlify.app/.netlify/functions/iqeq/telegram/webhook`
-  (secret_token = sha256(BOT_TOKEN)[:48]); меню-кнопка = Pages app URL. Локальный `iqeq-bot.exe` (polling)
+  photo_chunks/debug_log` (RLS включён, доступ только через service_role). Функция ходит в PostgREST мини-клиентом
+  `dbClient()` (без npm-зависимостей). Ключи — `.tools/sbkey_*.txt`, PAT Supabase — `.tools/supabase_pat.txt`,
+  SQL — через Management API `https://api.supabase.com/v1/projects/<ref>/database/query`.
+- **Фото**: в `photos.data_b64` (base64), подписанная ссылка `/api/photos/{id}?s=hmac(...)[:24]`. Из-за DPI:
+  выдача кусками по 15 КБ (`?offset=&limit=15000`, заголовок `x-photo-size`), клиент (`miniapp/src/photo.tsx`)
+  склеивает в Blob, проверяет длину кусков и повторяет при обрыве; загрузка — кусками по 12 КБ base64
+  (`POST /api/me/photos/chunk` → `/api/me/photos/finalize`, таблица `photo_chunks`); `fetchWithRetry` в
+  `miniapp/src/api.ts` (таймаут 15с, 3 попытки). JSON-ответы держим небольшими.
+- **Telegram**: бот `@iqeqmarkbot`, вебхук на Vercel, меню-кнопка = Pages app URL. Локальный `iqeq-bot.exe` (polling)
   и `iqeq-api.exe`/CloudPub остановлены — polling при активном вебхуке даёт 409 Conflict.
-- Supabase Edge Function `supabase/functions/iqeq/index.ts` и `netlify/functions/iqeq.ts` — почти одинаковый код;
-  основной прод — Netlify. При правках логики меняй оба (или минимум netlify-функцию и деплой).
-- Отладка: таблица `debug_log` (client-log с телефонов, сообщения боту, ошибки авторизации).
+- Отладка: таблица `debug_log` (client-log с устройств, сообщения боту, ошибки авторизации).
 
 ### Деплой изменений
 
 ```powershell
-# 1) Функция Netlify (из корня, netlify.toml уже настроен)
-$env:NETLIFY_AUTH_TOKEN = (Get-Content .tools\netlify_pat.txt -Raw).Trim()
-$site = (Get-Content .tools\netlify_site.json -Raw | ConvertFrom-Json).id
-npx --yes netlify-cli@latest deploy --prod --dir=netlify/public --functions=netlify/functions --site=$site --no-build
+# 1) Функция Vercel (из корня; код в vercel/api/iqeq.ts)
+cd vercel; npx --yes vercel@latest deploy --prod --yes; cd ..
 
 # 2) Mini App на GitHub Pages
 cd miniapp
-$env:VITE_API_BASE='https://iqeq-api.netlify.app/.netlify/functions/iqeq'
+$env:VITE_API_BASE='https://iqeq-api.vercel.app'
 $env:VITE_BASE='/iqeq/app/'
 npm run build
 cd ..; Remove-Item docs\app -Recurse -Force -EA SilentlyContinue; Copy-Item miniapp\dist docs\app -Recurse -Force
@@ -82,8 +83,8 @@ SQLite мигрированы в Supabase.
 
 - Бот `@iqeqmarkbot`, id `8525835073`, автор `255372620` (`ADMIN_ID`). Токен только в `.env` (gitignored).
 - Старый репо `iqeqmarkbot` — приватный. `gh` CLI залогинен: `.tools\gh\bin\gh.exe`.
-- Пользователь не любит ручные шаги: делай сам через CLI/Management API/встроенный браузер; для капч и
-  его Telegram-аккаунта — короткие шаги. После изменений озвучивай ответ через `speak.ps1`.
+- Пользователь не любит ручные шаги: делай сам через CLI/Management API/встроенный браузер; для капч, кодов из
+  почты и его Telegram-аккаунта — короткие шаги. После изменений озвучивай ответ через `speak.ps1`.
 
 ## Грабли (проверено на практике)
 
