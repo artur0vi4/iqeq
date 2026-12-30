@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import { asset } from "../asset";
 import type { Gender, Goal, LookingFor, Meta, Profile, Quiz } from "../types";
 import { ChipButton } from "../ui";
 import { LocationControl } from "./LocationControl";
@@ -235,7 +236,7 @@ export function Onboarding({
             </button>
           ) : (
             <div className="topbar-logo">
-              <img src="/logo.svg" alt="" className="logo-small" />
+              <img src={asset("logo.svg")} alt="" className="logo-small" />
             </div>
           )}
           <div className="topbar-title">Анкета</div>

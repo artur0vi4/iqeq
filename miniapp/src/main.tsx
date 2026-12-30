@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { API_BASE } from "./api";
 import {
   applyTelegramTheme,
   getInitData,
@@ -27,7 +28,7 @@ function report(event: string, extra: Record<string, unknown> = {}): void {
       ...extra,
     });
     if (event !== "boot") reportsSent += 1;
-    void fetch("/api/client-log", {
+    void fetch(`${API_BASE}/api/client-log`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,

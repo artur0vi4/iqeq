@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { asset } from "./asset";
 import { Feed } from "./components/Feed";
 import { IntroScreen } from "./components/Intro";
 import { Matches } from "./components/Matches";
@@ -65,7 +66,7 @@ export default function App() {
   if (loading) {
     return (
       <div className="app-loading">
-        <img src="/logo.svg" alt="IQEQ" className="logo-big" />
+        <img src={asset("logo.svg")} alt="IQEQ" className="logo-big" />
         <Loader label="Загружаем IQEQ…" />
       </div>
     );
@@ -74,7 +75,7 @@ export default function App() {
   if (fatal || !meta || !quiz) {
     return (
       <div className="app-loading">
-        <img src="/logo.svg" alt="IQEQ" className="logo-big" />
+        <img src={asset("logo.svg")} alt="IQEQ" className="logo-big" />
         <div className="card empty-state">
           <h2 className="display">Не получилось открыться</h2>
           <p className="hint">{fatal ?? "Попробуй закрыть и открыть приложение заново."}</p>
@@ -112,7 +113,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <img src="/logo.svg" alt="" className="logo-small" />
+        <img src={asset("logo.svg")} alt="" className="logo-small" />
         <div className="wordmark display">
           IQ<span className="wordmark-amp">&amp;</span>EQ
         </div>

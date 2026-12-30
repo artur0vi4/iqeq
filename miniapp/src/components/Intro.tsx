@@ -1,3 +1,4 @@
+import { asset } from "../asset";
 import { shareUrl } from "../share";
 
 export function AboutContent() {
@@ -89,7 +90,7 @@ export function IntroScreen({ onStart }: { onStart: () => void }) {
   return (
     <div className="intro-screen">
       <div className="intro-hero">
-        <img src="/logo.svg" alt="IQEQ" className="logo-big" />
+        <img src={asset("logo.svg")} alt="IQEQ" className="logo-big" />
         <div className="eyebrow">Telegram Mini App</div>
         <h1 className="display intro-title">Знакомства по уму и эмпатии</h1>
         <p className="subtitle">

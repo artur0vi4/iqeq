@@ -1,4 +1,7 @@
 import { getInitData } from "./telegram";
+
+// Базовый адрес API: пусто — тот же домен (локальный FastAPI), иначе Supabase Edge Function.
+export const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/+$/, "");
 import type {
   DecisionResult,
   Gender,
@@ -59,7 +62,7 @@ async function request<T>(
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(`${API_BASE}/api${path}`, {
     method: options.method ?? "GET",
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
@@ -106,7 +109,7 @@ export const api = {
   uploadPhoto: async (file: Blob) => {
     const form = new FormData();
     form.append("file", file, "photo.jpg");
-    const response = await fetch("/api/me/photos", {
+    const response = await fetch(`${API_BASE}/api/me/photos`, {
       method: "POST",
       headers: authHeaders(),
       body: form,
