@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fetchWithRetry } from "./api";
 
 // Фото отдаётся API кусками по 15 КБ (крупные ответы с зарубежных хостингов в РФ тормозят),
 // клиент склеивает куски в Blob и показывает через blob:-ссылку.
@@ -7,7 +8,7 @@ const cache = new Map<string, Promise<string>>();
 
 async function loadChunked(url: string): Promise<string> {
   const sep = url.includes("?") ? "&" : "?";
-  const first = await fetch(`${url}${sep}offset=0&limit=${CHUNK}`);
+  const first = await fetchWithRetry(`${url}${sep}offset=0&limit=${CHUNK}`);
   if (!first.ok) throw new Error(`photo ${first.status}`);
   const type = first.headers.get("content-type") || "image/jpeg";
   const total = Number(first.headers.get("x-photo-size") || 0);
@@ -20,7 +21,7 @@ async function loadChunked(url: string): Promise<string> {
   const rest = await Promise.all(
     Array.from({ length: count - 1 }, async (_, i) => {
       const offset = (i + 1) * CHUNK;
-      const res = await fetch(`${url}${sep}offset=${offset}&limit=${CHUNK}`);
+      const res = await fetchWithRetry(`${url}${sep}offset=${offset}&limit=${CHUNK}`);
       if (!res.ok) throw new Error(`photo ${res.status}`);
       return res.arrayBuffer();
     }),

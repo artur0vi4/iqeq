@@ -534,6 +534,10 @@ class Query implements PromiseLike<DbResult> {
     this.filters.push(`${col}=gte.${encodeURIComponent(String(val))}`);
     return this;
   }
+  lt(col: string, val: unknown): this {
+    this.filters.push(`${col}=lt.${encodeURIComponent(String(val))}`);
+    return this;
+  }
   in(col: string, vals: unknown[]): this {
     const list = vals.map((v) => encodeURIComponent(String(v))).join(",");
     this.filters.push(`${col}=in.(${list})`);
@@ -1081,6 +1085,101 @@ async function handleApi(req: Request, path: string, url: URL, db: any): Promise
       .single();
     if (error) return err(500, error.message);
     return await profileEnvelope(db, data, req);
+  }
+
+  // Загрузка фото кусками (base64 ≤ 20 КБ на запрос): крупные запросы/ответы с зарубежных хостингов
+  // из РФ режутся, поэтому клиент шлёт фото частями по ~12 КБ, а функция склеивает их в photos.
+  if (method === "POST" && path === "/api/me/photos/chunk") {
+    let body: any;
+    try {
+      body = await req.json();
+    } catch {
+      return err(422, "Некорректный JSON");
+    }
+    const uploadId = typeof body?.upload_id === "string" ? body.upload_id : "";
+    if (!/^[a-zA-Z0-9_-]{8,48}$/.test(uploadId)) return err(422, "Некорректный идентификатор загрузки");
+    const idx = Number(body?.idx);
+    if (!Number.isInteger(idx) || idx < 0 || idx > 450) return err(422, "Некорректный номер части");
+    const data = typeof body?.data === "string" ? body.data : "";
+    if (!data || data.length > 20000) return err(413, "Слишком большая часть фото");
+    const contentType = ["image/jpeg", "image/png", "image/webp"].includes(body?.content_type)
+      ? body.content_type
+      : "image/jpeg";
+    const existing = await photosForUser(db, me0.id);
+    if (existing.length >= MAX_PHOTOS) {
+      return err(409, `Можно загрузить не больше ${MAX_PHOTOS} фото — удали одно, чтобы добавить новое`);
+    }
+    // подчищаем брошенные загрузки старше часа (не критично, если не выйдет)
+    try {
+      await db.from("photo_chunks").delete().lt("created_at", new Date(Date.now() - 3600 * 1000).toISOString());
+    } catch {
+      // ignore
+    }
+    const { error } = await db.from("photo_chunks").upsert(
+      {
+        upload_id: uploadId,
+        idx,
+        user_id: me0.id,
+        content_type: contentType,
+        data_b64: data,
+        created_at: new Date().toISOString(),
+      },
+      { onConflict: "upload_id,idx" },
+    );
+    if (error) return err(500, error.message);
+    return json({ ok: true, idx });
+  }
+
+  if (method === "POST" && path === "/api/me/photos/finalize") {
+    let body: any;
+    try {
+      body = await req.json();
+    } catch {
+      return err(422, "Некорректный JSON");
+    }
+    const uploadId = typeof body?.upload_id === "string" ? body.upload_id : "";
+    if (!/^[a-zA-Z0-9_-]{8,48}$/.test(uploadId)) return err(422, "Некорректный идентификатор загрузки");
+    const existing = await photosForUser(db, me0.id);
+    if (existing.length >= MAX_PHOTOS) {
+      return err(409, `Можно загрузить не больше ${MAX_PHOTOS} фото — удали одно, чтобы добавить новое`);
+    }
+    const { data: rows, error: rowsError } = await db
+      .from("photo_chunks")
+      .select("idx,user_id,content_type,data_b64")
+      .eq("upload_id", uploadId)
+      .order("idx", { ascending: true });
+    if (rowsError) return err(500, rowsError.message);
+    const chunks = (rows ?? []).filter((r: any) => Number(r.user_id) === Number(me0.id));
+    if (!chunks.length) return err(422, "Нет загруженных частей фото");
+    for (let i = 0; i < chunks.length; i++) {
+      if (Number(chunks[i].idx) !== i) return err(422, "Загрузка фото прервалась — попробуй ещё раз");
+    }
+    const parts: Uint8Array[] = [];
+    let total = 0;
+    for (const ch of chunks) {
+      const part = decodeBase64(ch.data_b64);
+      parts.push(part);
+      total += part.length;
+    }
+    if (total > MAX_PHOTO_BYTES) return err(413, "Фото больше 5 МБ — выбери поменьше");
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const part of parts) {
+      bytes.set(part, offset);
+      offset += part.length;
+    }
+    const ext = detectImageExt(bytes);
+    if (!ext) return err(415, "Файл не похож на изображение");
+    const safeType = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+    const { error } = await db.from("photos").insert({
+      user_id: me0.id,
+      filename: `photo${ext}`,
+      content_type: safeType,
+      data_b64: encodeBase64(bytes),
+    });
+    if (error) return err(500, error.message);
+    await db.from("photo_chunks").delete().eq("upload_id", uploadId);
+    return await profileEnvelope(db, me0, req);
   }
 
   if (method === "POST" && path === "/api/me/photos") {

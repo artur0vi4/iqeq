@@ -53,6 +53,36 @@ async function throwApiError(response: Response): Promise<never> {
   throw new ApiError(response.status, detail);
 }
 
+/** fetch с таймаутом и повторами: сеть до зарубежных хостингов бывает нестабильной. */
+export async function fetchWithRetry(
+  url: string,
+  init: RequestInit = {},
+  attempts = 3,
+  timeoutMs = 15000,
+): Promise<Response> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, { ...init, signal: controller.signal });
+      window.clearTimeout(timer);
+      if (response.status >= 500 && attempt < attempts - 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 500 * (attempt + 1)));
+        continue;
+      }
+      return response;
+    } catch (error) {
+      window.clearTimeout(timer);
+      lastError = error;
+      if (attempt < attempts - 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 500 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Сеть недоступна — попробуй ещё раз");
+}
+
 async function request<T>(
   path: string,
   options: { method?: string; body?: unknown } = {},
@@ -62,7 +92,7 @@ async function request<T>(
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(`${API_BASE}/api${path}`, {
+  const response = await fetchWithRetry(`${API_BASE}/api${path}`, {
     method: options.method ?? "GET",
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
@@ -107,15 +137,37 @@ export const api = {
   sendFeedback: (text: string, category: "idea" | "bug" | "review" | "other") =>
     request<{ ok: boolean }>("/feedback", { method: "POST", body: { text, category } }),
   uploadPhoto: async (file: Blob) => {
-    const form = new FormData();
-    form.append("file", file, "photo.jpg");
-    const response = await fetch(`${API_BASE}/api/me/photos`, {
+    // На удалённом API (Netlify) крупные запросы режутся сетью — шлём фото кусками по 12 КБ (base64).
+    // Локальный FastAPI (API_BASE пуст) принимает файл целиком одним multipart-запросом.
+    if (!API_BASE) {
+      const form = new FormData();
+      form.append("file", file, "photo.jpg");
+      const response = await fetchWithRetry(`${API_BASE}/api/me/photos`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: form,
+      });
+      if (!response.ok) await throwApiError(response);
+      return (await response.json()) as { profile: Profile };
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const CHUNK = 12000;
+    const uploadId = `up-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const contentType = file.type || "image/jpeg";
+    let idx = 0;
+    for (let offset = 0; offset < bytes.length; offset += CHUNK, idx += 1) {
+      const part = bytes.subarray(offset, offset + CHUNK);
+      let binary = "";
+      for (let i = 0; i < part.length; i += 1) binary += String.fromCharCode(part[i]);
+      await request<{ ok: boolean; idx: number }>("/me/photos/chunk", {
+        method: "POST",
+        body: { upload_id: uploadId, idx, content_type: contentType, data: btoa(binary) },
+      });
+    }
+    return request<{ profile: Profile }>("/me/photos/finalize", {
       method: "POST",
-      headers: authHeaders(),
-      body: form,
+      body: { upload_id: uploadId },
     });
-    if (!response.ok) await throwApiError(response);
-    return (await response.json()) as { profile: Profile };
   },
   deletePhoto: (photoId: number) =>
     request<{ profile: Profile }>(`/me/photos/${photoId}`, { method: "DELETE" }),
