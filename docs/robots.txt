@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /app/
+Disallow: /img/
+
+Sitemap: https://artur0vi4.github.io/iqeq/sitemap.xml
