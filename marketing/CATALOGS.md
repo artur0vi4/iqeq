@@ -7,16 +7,16 @@
 - **Профиль бота**: имя (было «бот»), краткое описание с ключевыми словами («бесплатные знакомства… тест IQ и EQ… без рекламы»), описание, команды `/start`, `/help`.
 - **StoreBot** (storebot.me): заявка отправлена, подтверждение получено — «Timeline: 1 week».
 - **tgapp.ru** (каталог Mini Apps): заявка отправлена (post id 13874), на модерации; в поиске пока нет.
+- **tlg.me**: заявка отправлена (категории «Знакомства», «Психология», «Образование»), на модерации.
+- **BotList Online** (botlist.online/bot/iqeqmarkbot): добавлен через @botlistonline_bot, владение подтверждено кодом в описании (код убран, тексты восстановлены), на модерации.
 - **SEO лендинга**: canonical, OG/Twitter с абсолютной картинкой 1080×1080, JSON-LD `WebApplication`, `robots.txt`, `sitemap.xml`.
 - **IndexNow**: ключ `docs/9f3c2e4b6d8a1f70c5e2b9d4a7f1c3e6.txt`, отправлено `202` (Bing, Yandex и др.).
 - **GitHub**: описание, homepage = лендинг, topics (`telegram-mini-app`, `dating-app`, `iq-test`, `eq-test` и др.), ссылки в README.
 
-## Нужны 30 секунд твоими руками (капча/Telegram-логин)
+## Осталось руками (по желанию)
 
-1. **tlg.me** — открой https://tlg.me/add , вставь `@iqeqmarkbot`, отметь категории «Знакомства», «Психология», «Образование», пройди hCaptcha → «Отправить на модерацию».
-2. **BotList Online** — открой в Telegram бота https://t.me/botlistonline_bot?start=add , отправь `@iqeqmarkbot`, выбери категорию «Психология и отношения» (55).
-3. **app-t.me** — (по желанию) письмо на mail@app-t.me: название IQEQ, ссылка https://t.me/iqeqmarkbot, сайт https://artur0vi4.github.io/iqeq/, описание из `marketing/launch-kit/posts.md`.
-4. **Проверить прямую ссылку** на телефоне: https://t.me/iqeqmarkbot?startapp — если открывает Mini App сразу (без чата), ставим её везде в кнопки/визитки.
+1. **app-t.me** — письмо на mail@app-t.me: название IQEQ, ссылка https://t.me/iqeqmarkbot, сайт https://artur0vi4.github.io/iqeq/, описание из `marketing/launch-kit/posts.md`.
+2. **Проверить прямую ссылку** на телефоне: https://t.me/iqeqmarkbot?startapp — если открывает Mini App сразу (без чата), ставим её везде в кнопки/визитки.
 
 ## Не подошли / ждут
 
