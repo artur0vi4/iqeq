@@ -59,6 +59,19 @@ cd miniapp; npm run build            # dist/ — его раздаёт iqeq-api;
   `miniapp/src/api.ts` (таймаут 15с, 3 попытки). JSON-ответы держим небольшими.
 - **Telegram**: бот `@iqeqmarkbot`, вебхук на Vercel, меню-кнопка = Pages app URL. Локальный `iqeq-bot.exe` (polling)
   и `iqeq-api.exe`/CloudPub остановлены — polling при активном вебхуке даёт 409 Conflict.
+  Имя бота в Telegram: «IQ&EQ — знакомства по IQ и EQ» (было «бот»), краткое описание и описание — через Bot API.
+- **Аналитика и уведомления админу (`ADMIN_ID=255372620`)**:
+  - при регистрации нового пользователя (`ensureUser` → `notifyAdminNewUser`) в личку админу сразу уходит
+    «🆕 Новый пользователь в IQEQ» (имя, @username, id, город/возраст, всего пользователей);
+  - скрытая команда **`/stats`** в боте (только для chat id == `ADMIN_ID`) присылает сводку;
+  - **ежедневная сводка**: GitHub Actions `.github/workflows/stats-digest.yml` (09:00 UTC = 12:00 МСК)
+    дёргает `GET https://iqeq-api.vercel.app/api/cron/stats?key=<STATS_KEY>`; ключ = `sha256("iqeq-stats:"+BOT_TOKEN)[:32]`
+    (лежит в `.tools/stats_key.txt`, в GitHub repo secret `STATS_KEY`). Эндпоинт также принимает
+    `Authorization: Bearer CRON_SECRET` (если задать env). Ручной запуск: тот же URL с ключом или `gh workflow run stats-digest.yml`.
+  - метрики (`buildStats`): всего/новые за сегодня/вчера/7 дней, активные (по `users.last_seen_at`, обновляется
+    при авторизации не чаще раза в 30 мин), заполненные анкеты, фото, симпатии, взаимные мэтчи, отзывы,
+    топ городов, пол, цели, матрица IQ×EQ, новые пользователи за сегодня, последние отзывы.
+  - при правках функции синхронизируй `netlify/functions/iqeq.ts` → `python scripts/build_vercel_fn.py` → деплой Vercel.
 - Отладка: таблица `debug_log` (client-log с устройств, сообщения боту, ошибки авторизации).
 
 ### Деплой изменений

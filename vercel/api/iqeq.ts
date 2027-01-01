@@ -1,5 +1,5 @@
-// IQEQ backend для Vercel Edge Function (Web API, Deno-подобное окружение).
-// Файл сгенерирован из netlify/functions/iqeq.ts; логика та же, отличается только API_BASE для фото.
+// IQEQ backend для Vercel Edge Function (Web API).
+// Файл сгенерирован из netlify/functions/iqeq.ts: scripts/build_vercel_fn.py
 // Один обработчик: REST API для Mini App + вебхук Telegram-бота.
 // Авторизация Mini App — проверка Telegram WebApp initData (HMAC-SHA256).
 // Данные — Supabase Postgres (PostgREST через supabase-js, service_role).
@@ -422,6 +422,19 @@ async function handleTelegramUpdate(update: any): Promise<void> {
   const chatId = msg.chat.id;
   const text = String(msg.text ?? "").trim();
   await logDebug(`message chat=${chatId} text=${text.slice(0, 100)}`);
+  // скрытая админ-команда: статистика в личку владельцу
+  if ((text === "/stats" || text.startsWith("/stats ")) && ADMIN_ID && Number(chatId) === ADMIN_ID) {
+    try {
+      await sendStatsToAdmin(dbClient());
+    } catch (e) {
+      console.error("stats command error", e);
+      await tgCall("sendMessage", {
+        chat_id: chatId,
+        text: "Не получилось собрать статистику: " + escapeHtml(String(e).slice(0, 200)),
+      });
+    }
+    return;
+  }
   if (text === "/start" || text.startsWith("/start ")) {
     await sendWelcome(chatId, MAIN_CAPTION);
   } else if (text === "/help" || text.startsWith("/help ")) {
@@ -464,6 +477,216 @@ async function notifyFeedback(adminId: number | null, user: any, text: string, c
     `От: <b>${who}</b> (${escapeHtml(contact)}, id ${user.id})\n\n` +
     escapeHtml(text);
   await tgCall("sendMessage", { chat_id: adminId, text: message, parse_mode: "HTML" });
+}
+
+// ======================= аналитика =======================
+
+/** Начало дня по Москве (UTC+3), выраженное в UTC ISO. */
+function mskDayStartUtc(daysAgo = 0): string {
+  const now = new Date();
+  const msk = new Date(now.getTime() + 3 * 3600 * 1000);
+  const startMsk = Date.UTC(msk.getUTCFullYear(), msk.getUTCMonth(), msk.getUTCDate() - daysAgo);
+  return new Date(startMsk - 3 * 3600 * 1000).toISOString();
+}
+
+function mskDateLabel(iso: string): string {
+  const d = new Date(new Date(iso).getTime() + 3 * 3600 * 1000);
+  return `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Точное число строк через PostgREST (HEAD + Prefer: count=exact). */
+async function sbCount(table: string, selectCol = "id", query = ""): Promise<number> {
+  try {
+    const url = `${SUPABASE_URL}/rest/v1/${table}?select=${encodeURIComponent(selectCol)}${query ? "&" + query : ""}`;
+    const res = await fetch(url, {
+      method: "HEAD",
+      headers: {
+        apikey: SERVICE_KEY,
+        Authorization: `Bearer ${SERVICE_KEY}`,
+        Prefer: "count=exact",
+        Range: "0-0",
+      },
+    });
+    const range = res.headers.get("content-range") || "";
+    const m = range.match(/\/(\d+)/);
+    return m ? Number(m[1]) : 0;
+  } catch (e) {
+    console.error("sbCount error", table, e);
+    return 0;
+  }
+}
+
+async function notifyAdminNewUser(user: any): Promise<void> {
+  if (!ADMIN_ID) return;
+  const total = await sbCount("users");
+  const who = escapeHtml(user.display_name || "Гость");
+  const nick = user.username ? ` (@${escapeHtml(user.username)})` : "";
+  const details = [user.age ? `${user.age} лет` : null, user.city ? escapeHtml(user.city) : null].filter(Boolean).join(", ");
+  const text =
+    "🆕 <b>Новый пользователь в IQEQ</b>\n\n" +
+    `<b>${who}</b>${nick} · id ${user.id}` +
+    (details ? `\n${details}` : "") +
+    `\n\nВсего пользователей: <b>${total}</b>`;
+  await tgCall("sendMessage", { chat_id: ADMIN_ID, text, parse_mode: "HTML" });
+}
+
+async function buildStats(db: any): Promise<any> {
+  const todayStart = mskDayStartUtc(0);
+  const yesterdayStart = mskDayStartUtc(1);
+  const weekStart = mskDayStartUtc(6);
+
+  const { data: users } = await db.from("users").select("*");
+  const all: any[] = users ?? [];
+  const complete = all.filter(isProfileComplete);
+  const newToday = all.filter((u) => u.created_at >= todayStart);
+  const newYesterday = all.filter((u) => u.created_at >= yesterdayStart && u.created_at < todayStart);
+  const newWeek = all.filter((u) => u.created_at >= weekStart);
+  const activeToday = all.filter((u) => u.last_seen_at && u.last_seen_at >= todayStart);
+  const activeWeek = all.filter((u) => u.last_seen_at && u.last_seen_at >= weekStart);
+
+  const { data: photos } = await db.from("photos").select("user_id");
+  const photoOwners = new Set((photos ?? []).map((p: any) => Number(p.user_id)));
+  const totalPhotos = (photos ?? []).length;
+
+  const { data: decisions } = await db.from("decisions").select("from_id,to_id,kind");
+  const likes = (decisions ?? []).filter((d: any) => d.kind === "like");
+  const likeSet = new Set(likes.map((d: any) => `${d.from_id}>${d.to_id}`));
+  let mutual = 0;
+  for (const d of likes) if (likeSet.has(`${d.to_id}>${d.from_id}`)) mutual += 1;
+  const matches = Math.floor(mutual / 2);
+
+  const { data: feedbackRows } = await db
+    .from("feedback")
+    .select("id,user_id,category,text,created_at")
+    .order("id", { ascending: false });
+  const feedback: any[] = feedbackRows ?? [];
+  const feedbackToday = feedback.filter((f) => f.created_at >= todayStart);
+
+  const cities = new Map<string, number>();
+  for (const u of complete) if (u.city) cities.set(u.city, (cities.get(u.city) ?? 0) + 1);
+  const topCities = [...cities.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5);
+
+  const genders = { male: 0, female: 0 };
+  for (const u of complete) {
+    if (u.gender === "male") genders.male += 1;
+    else if (u.gender === "female") genders.female += 1;
+  }
+
+  const goalsCount: Record<string, number> = {};
+  for (const u of complete) for (const g of u.goals ?? []) goalsCount[g] = (goalsCount[g] ?? 0) + 1;
+
+  const cells = new Map<string, number>();
+  for (const u of complete) {
+    const key = `${u.iq_level}:${u.eq_level}`;
+    cells.set(key, (cells.get(key) ?? 0) + 1);
+  }
+  const matrix = [...cells.entries()]
+    .map(([k, v]) => {
+      const [iq, eq] = k.split(":").map(Number);
+      return { iq, eq, count: v };
+    })
+    .sort((a, b) => b.iq - a.iq || b.eq - a.eq || b.count - a.count);
+
+  const days: { label: string; count: number }[] = [];
+  for (let i = 6; i >= 0; i -= 1) {
+    const start = mskDayStartUtc(i);
+    const end = mskDayStartUtc(i - 1);
+    days.push({ label: mskDateLabel(start), count: all.filter((u) => u.created_at >= start && u.created_at < end).length });
+  }
+
+  return {
+    generated_at: new Date().toISOString(),
+    total_users: all.length,
+    complete_profiles: complete.length,
+    new_today: newToday.length,
+    new_yesterday: newYesterday.length,
+    new_week: newWeek.length,
+    active_today: activeToday.length,
+    active_week: activeWeek.length,
+    new_today_users: newToday.map((u) => ({
+      id: Number(u.id),
+      name: u.display_name || "",
+      username: u.username ?? null,
+      age: u.age ?? null,
+      city: u.city ?? null,
+    })),
+    with_photos: photoOwners.size,
+    photos: totalPhotos,
+    likes: likes.length,
+    matches,
+    feedback_total: feedback.length,
+    feedback_today: feedbackToday.length,
+    latest_feedback: feedback.slice(0, 3).map((f) => ({
+      category: f.category,
+      text: String(f.text || "").slice(0, 200),
+      created_at: f.created_at,
+    })),
+    top_cities: topCities.map(([city, count]) => ({ city, count })),
+    genders,
+    goals: goalsCount,
+    iq_eq_matrix: matrix,
+    days,
+  };
+}
+
+function formatStatsMessage(s: any): string {
+  const lines: string[] = [];
+  const nowMsk = new Date(Date.now() + 3 * 3600 * 1000);
+  const date = `${String(nowMsk.getUTCDate()).padStart(2, "0")}.${String(nowMsk.getUTCMonth() + 1).padStart(2, "0")}.${nowMsk.getUTCFullYear()}`;
+  lines.push(`📊 <b>IQEQ — сводка на ${date}</b>`);
+  lines.push("");
+  lines.push(`👥 Всего пользователей: <b>${s.total_users}</b> (заполнили анкету: ${s.complete_profiles})`);
+  lines.push(`🆕 За сегодня: <b>+${s.new_today}</b> · вчера: ${s.new_yesterday} · за 7 дней: ${s.new_week}`);
+  lines.push(`🟢 Активны: сегодня ${s.active_today} · за 7 дней ${s.active_week}`);
+  if (s.new_today_users.length) {
+    lines.push("");
+    lines.push("<b>Новые сегодня:</b>");
+    for (const u of s.new_today_users.slice(0, 15)) {
+      const who = [u.name || "Гость", u.username ? `@${u.username}` : null].filter(Boolean).join(" ");
+      const meta = [u.age ? `${u.age}` : null, u.city].filter(Boolean).join(", ");
+      lines.push(`• ${escapeHtml(who)}${meta ? ` — ${escapeHtml(meta)}` : ""}`);
+    }
+    if (s.new_today_users.length > 15) lines.push(`…и ещё ${s.new_today_users.length - 15}`);
+  }
+  lines.push("");
+  lines.push("📈 <b>По дням (7 дн.):</b> " + s.days.map((d: any) => `${d.label}: ${d.count}`).join(" · "));
+  lines.push(`📸 Фото: ${s.photos} у ${s.with_photos} чел.`);
+  lines.push(`❤️ Симпатии: ${s.likes} · взаимных мэтчей: <b>${s.matches}</b>`);
+  lines.push(`💬 Отзывов: ${s.feedback_total} (+${s.feedback_today} сегодня)`);
+  if (s.latest_feedback.length) {
+    lines.push("");
+    lines.push("<b>Последние отзывы:</b>");
+    for (const f of s.latest_feedback) {
+      lines.push(`• [${escapeHtml(CATEGORY_LABELS[f.category] ?? f.category)}] ${escapeHtml(f.text)}`);
+    }
+  }
+  lines.push("");
+  if (s.top_cities.length) {
+    lines.push("🏙 Города: " + s.top_cities.map((c: any) => `${escapeHtml(c.city)} — ${c.count}`).join(", "));
+  }
+  lines.push(`⚖️ Пол (анкеты): парни ${s.genders.male} · девушки ${s.genders.female}`);
+  const goalEntries = Object.entries(s.goals);
+  if (goalEntries.length) {
+    lines.push("🎯 Цели: " + goalEntries.map(([g, n]) => `${escapeHtml(GOALS[g] ?? g)} — ${n}`).join(", "));
+  }
+  if (s.iq_eq_matrix.length) {
+    const cellLabel = (iq: number, eq: number) => `IQ ${IQ_LEVEL_LABELS[iq] ?? iq} × EQ ${EQ_LEVEL_LABELS[eq] ?? eq}`;
+    lines.push("🧩 Категории: " + s.iq_eq_matrix.map((c: any) => `${cellLabel(c.iq, c.eq)} — ${c.count}`).join(" · "));
+  }
+  return lines.join("\n").slice(0, 4000);
+}
+
+async function sendStatsToAdmin(db: any): Promise<any> {
+  const stats = await buildStats(db);
+  if (ADMIN_ID) {
+    await tgCall("sendMessage", {
+      chat_id: ADMIN_ID,
+      text: formatStatsMessage(stats),
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    });
+  }
+  return stats;
 }
 
 // ======================= БД и логика =======================
@@ -622,6 +845,7 @@ function dbClient() {
 }
 
 async function ensureUser(db: any, tg: TgUser): Promise<any> {
+  const nowIso = new Date().toISOString();
   const { data: existing } = await db.from("users").select("*").eq("id", tg.id).maybeSingle();
   if (!existing) {
     const { data, error } = await db
@@ -634,19 +858,26 @@ async function ensureUser(db: any, tg: TgUser): Promise<any> {
         goals: [],
         interests: [],
         bio: "",
+        last_seen_at: nowIso,
       })
       .select("*")
       .single();
     if (error) throw new Error(error.message);
+    try {
+      await notifyAdminNewUser(data);
+    } catch (e) {
+      console.error("notifyAdminNewUser error", e);
+    }
     return data;
   }
-  if ((existing.username ?? null) !== (tg.username ?? null)) {
-    const { data } = await db
-      .from("users")
-      .update({ username: tg.username, updated_at: new Date().toISOString() })
-      .eq("id", tg.id)
-      .select("*")
-      .single();
+  const patch: Record<string, unknown> = {};
+  if ((existing.username ?? null) !== (tg.username ?? null)) patch.username = tg.username;
+  const lastSeen = existing.last_seen_at ? Date.parse(existing.last_seen_at) : 0;
+  // фиксируем активность не чаще раза в 30 минут, чтобы не писать в БД на каждый запрос
+  if (!lastSeen || Date.now() - lastSeen > 30 * 60 * 1000) patch.last_seen_at = nowIso;
+  if (Object.keys(patch).length) {
+    patch.updated_at = nowIso;
+    const { data } = await db.from("users").update(patch).eq("id", tg.id).select("*").single();
     return data ?? existing;
   }
   return existing;
@@ -1387,6 +1618,23 @@ async function handleRequest(req: Request): Promise<Response> {
     const idx = path.indexOf(marker);
     if (idx >= 0) path = path.slice(idx + marker.length) || "/";
     const db = dbClient();
+
+    // Ежедневная сводка: Vercel Cron (Authorization: Bearer CRON_SECRET) или ручной вызов по ?key=...
+    if ((path === "/api/cron/stats" || path === "/cron/stats") && req.method === "GET") {
+      const cronSecret = process.env["CRON_SECRET"] ?? "";
+      const auth = req.headers.get("authorization") ?? "";
+      const key = url.searchParams.get("key") ?? "";
+      const expectedKey = (await sha256Hex(`iqeq-stats:${BOT_TOKEN}`)).slice(0, 32);
+      const authorized = (Boolean(cronSecret) && auth === `Bearer ${cronSecret}`) || (Boolean(key) && key === expectedKey);
+      if (!authorized) return err(403, "Forbidden");
+      const stats = await sendStatsToAdmin(db);
+      return json({
+        ok: true,
+        sent: Boolean(ADMIN_ID),
+        total_users: stats.total_users,
+        new_today: stats.new_today,
+      });
+    }
 
     if (path === "/telegram/webhook") {
       if (req.method !== "POST") return err(405, "Method Not Allowed");

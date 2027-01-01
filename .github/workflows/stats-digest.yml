@@ -1,0 +1,17 @@
+name: IQEQ daily stats digest
+
+on:
+  schedule:
+    # 09:00 UTC = 12:00 МСК, каждый день
+    - cron: "0 9 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send daily stats to admin
+        run: |
+          curl -fsS -m 45 "https://iqeq-api.vercel.app/api/cron/stats?key=${STATS_KEY}" | head -c 500
+        env:
+          STATS_KEY: ${{ secrets.STATS_KEY }}
